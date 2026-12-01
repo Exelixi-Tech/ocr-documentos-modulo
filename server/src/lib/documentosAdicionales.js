@@ -13,7 +13,7 @@
  * monitor de expedientes de Nexus comparaba la cédula de la página 2 con el asegurado.
  */
 
-const CAMPOS = ['tipoDoc', 'identificacion', 'rif', 'nombre', 'apellido', 'razonSocial'];
+const CAMPOS = ['tipoDoc', 'identificacion', 'rif', 'nombre', 'apellido', 'razonSocial', 'fechaVencimiento', 'paisEmisor'];
 const TIPOS = new Set(['V', 'E', 'J', 'G', 'C', 'P']);
 const JURIDICOS = new Set(['J', 'G', 'C']);
 /** Tope de documentos adicionales por archivo. */
@@ -38,7 +38,7 @@ function tipoDePrefijo(v) {
 }
 
 /**
- * Un documento adicional limpio: solo los 6 campos, sin vacíos; identificación en dígitos (salvo
+ * Un documento adicional limpio: solo los campos reconocidos, sin vacíos; identificación en dígitos (salvo
  * pasaporte), RIF en mayúsculas y tipo de documento deducido del prefijo. null si no trae número.
  */
 function normalizarDocumento(raw) {
@@ -121,7 +121,7 @@ function priorizarPersonaNatural(fields) {
   Object.assign(fields, natural);
   if (natural.rif == null) fields.rif = null;
   if (natural.razonSocial == null) fields.razonSocial = null;
-  fields.documentoTipo = String(natural.tipoDoc || '').toUpperCase() === 'P' ? 'pasaporte' : 'cedula';
+  fields.documentoTipo = natural.rif ? 'rif' : (natural.tipoDoc === 'P' ? 'pasaporte' : 'cedula');
   fields.documentosAdicionales = [juridico, ...lista.filter((d) => d !== natural)];
   return true;
 }
