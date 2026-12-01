@@ -267,6 +267,7 @@ async function runOcr(file, docType, tarjetaHints, opts = {}) {
 
       return {
         provider: 'gemini',
+        detected,
         fields: result.fields,
         meta: result.meta,
       };

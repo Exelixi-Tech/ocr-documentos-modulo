@@ -16,6 +16,7 @@ const { validateDocument, runOcr, VALID_DOC_TYPES } = require('../services/docum
 const expedienteFs = require('../lib/expedienteFs');
 const { recortarDocumento } = require('../services/documentCrop');
 
+const { validarVencimientoCedula } = require('../lib/vencimientoCedula');
 const router = express.Router();
 
 function resolveEmpresaNombre(req) {
@@ -80,7 +81,7 @@ async function normalizeImage(filePath, mimetype) {
   if (!IMG.includes(mimetype)) return { filePath, mimetype };
 
   const out = filePath.replace(/(\.[^.]+)?$/, '_norm.webp');
-  await sharp(filePath)
+  await sharp(await fs.readFile(filePath))
     .rotate()
     .resize(2000, 2000, { fit: 'inside', withoutEnlargement: true })
     .flatten({ background: { r: 255, g: 255, b: 255 } })
@@ -263,6 +264,14 @@ router.post('/documents/upload', upload.single('file'), async (req, res) => {
         ...(ocrResult.error ? { ocrError: ocrResult.error } : {}),
         ...(ocrResult.meta ? { ocrMeta: ocrResult.meta } : {}),
       });
+    }
+
+    if (docType === 'cedula') {
+      const error = validarVencimientoCedula(ocrResult);
+      if (error) {
+        await discardUpload(normalized.filePath, req.file.path);
+        return res.status(422).json({ success: false, ...error, ocrProvider: ocrResult.provider });
+      }
     }
 
     const empresaNombre = resolveEmpresaNombre(req);

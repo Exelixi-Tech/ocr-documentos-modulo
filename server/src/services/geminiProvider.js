@@ -770,6 +770,13 @@ const DOC_TYPE_PROP = {
 /**
  * Esquemas de respuesta por tipo de documento.
  */
+const VENCIMIENTO_IDENTIDAD = {
+  type: Type.STRING,
+  nullable: true,
+  description: 'Fecha impresa en F. VENCIMIENTO de la cedula o FECHA DE VENCIMIENTO del RIF. ' +
+    'DD/MM/YYYY o DD-MM-YYYY se devuelve YYYY-MM-DD; MM-YYYY o MM/YYYY se devuelve YYYY-MM sin inventar dia. Null si es ilegible o no aparece.',
+};
+
 const SCHEMAS = {
   cedula: {
     type: Type.OBJECT,
@@ -794,6 +801,7 @@ const SCHEMAS = {
         enum: ['VE', 'CO'],
         description: 'VE=Venezuela, CO=Colombia (Cedula de Ciudadania)',
       },
+      fechaVencimiento: VENCIMIENTO_IDENTIDAD,
       fechaNacimiento: {
         type: Type.STRING,
         description:
@@ -885,10 +893,7 @@ const SCHEMAS = {
         type: Type.STRING,
         description: 'Solo RIF: FECHA DE INSCRIPCIÓN en YYYY-MM-DD (el impreso es DD/MM/YYYY).',
       },
-      fechaVencimiento: {
-        type: Type.STRING,
-        description: 'Solo RIF: FECHA DE VENCIMIENTO en YYYY-MM-DD. Null si no aparece.',
-      },
+      fechaVencimiento: VENCIMIENTO_IDENTIDAD,
       nComprobante: {
         type: Type.STRING,
         description: 'Solo RIF: N° COMPROBANTE (NO es el RIF ni la identificación).',
@@ -1191,7 +1196,7 @@ const PROMPTS = {
     'apellido = campo APELLIDOS; nombre = campo NOMBRES; identificacion = NUMERO (solo digitos). ' +
     'fechaNacimiento = UNICAMENTE F. NACIMIENTO (VE: DD/MM/YYYY → YYYY-MM-DD). ' +
     'Ejemplo: 08/10/1997 es 1997-10-08 (8 de octubre de 1997), NO 1997-08-10 ni otro ano. ' +
-    'IGNORA F. EXPEDICION y F. VENCIMIENTO. NUNCA inventes el ano (p. ej. 1945). ' +
+    'Lee F. VENCIMIENTO por separado en fechaVencimiento. No uses F. EXPEDICION. NUNCA inventes el ano (p. ej. 1945). ' +
     'El campo identificacion debe contener solo digitos. ' +
     'Para estadoCivil venezolano: S->"Soltero(a)", C->"Casado(a)", D->"Divorciado(a)", V->"Viudo(a)".',
   cedula_rif:
@@ -1203,7 +1208,7 @@ const PROMPTS = {
     'apellido = campo APELLIDOS; nombre = campo NOMBRES; identificacion = NUMERO (solo digitos). ' +
     'fechaNacimiento = UNICAMENTE F. NACIMIENTO (VE: DD/MM/YYYY → YYYY-MM-DD). ' +
     'Ejemplo: 08/10/1997 es 1997-10-08 (8 de octubre de 1997), NO 1997-08-10 ni otro ano. ' +
-    'IGNORA F. EXPEDICION y F. VENCIMIENTO. NUNCA inventes el ano (p. ej. 1945). ' +
+    'Lee F. VENCIMIENTO por separado en fechaVencimiento. No uses F. EXPEDICION. NUNCA inventes el ano (p. ej. 1945). ' +
     'El campo identificacion debe contener solo digitos. ' +
     'Para estadoCivil venezolano: S->"Soltero(a)", C->"Casado(a)", D->"Divorciado(a)", V->"Viudo(a)". ' +
     '=== Si es PASAPORTE (cualquier pais; este slot TAMBIEN acepta pasaporte) === ' +
