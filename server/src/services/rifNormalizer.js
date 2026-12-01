@@ -190,9 +190,6 @@ function aplicarGuardRif(fields) {
   for (const k of ['domicilioFiscal', 'direccionFiscal', 'estadoFiscal', 'zonaPostal', 'nComprobante', 'razonSocial']) {
     if (k in fields) fields[k] = clean(fields[k]);
   }
-  for (const k of ['fechaInscripcion', 'fechaActualizacion', 'fechaVencimiento']) {
-    if (k in fields) fields[k] = toIsoDate(fields[k]);
-  }
   if (fields.zonaPostal) {
     const zp = String(fields.zonaPostal).match(/\d{4}/);
     fields.zonaPostal = zp ? zp[0] : null;
@@ -207,6 +204,10 @@ function aplicarGuardRif(fields) {
     Boolean(fields.nComprobante) ||
     PJ_TIPOS.has(findRif(`${fields.razonSocial || ''} ${fields.nombre || ''}`)?.letra);
   if (!esRif) return fields;
+
+  for (const k of ['fechaInscripcion', 'fechaActualizacion', 'fechaVencimiento']) {
+    if (k in fields) fields[k] = toIsoDate(fields[k]);
+  }
 
   // 1) El campo rif puede traer la firma (3313005495-IKX): se descarta o se recupera.
   let rifLetra = null;

@@ -24,3 +24,10 @@ test('respeta los otros documentos aceptados en el slot', () => {
   assert.equal(evaluar(null, hoy, 'cedula', { paisEmisor: 'CO' }), null);
   assert.equal(evaluar('2024-01', hoy, 'desconocido').code, 'DOC_EXPIRED');
 });
+
+
+test('la normalizacion de identidad conserva el mes de vencimiento de una cedula', () => {
+  const { normalizeCedulaFields } = require('../src/services/geminiProvider')._internal;
+  const fields = normalizeCedulaFields({ documentoTipo: 'cedula', tipoDoc: 'V', fechaVencimiento: '2024-01' });
+  assert.equal(fields.fechaVencimiento, '2024-01');
+});
