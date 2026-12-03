@@ -89,7 +89,7 @@ test('lee el archivo guardado y devuelve hash y lectura OCR sin tocar el expedie
     ref: REL,
     hash: HASH,
     ocr: {
-      extraido: { identificacion: '12345678', tipoDoc: 'V', nombre: 'Ana', apellido: 'Pérez' },
+      extraido: { identificacion: '12345678', tipoDoc: 'V', nombre: 'Ana', apellido: 'Pérez', metadatos: { software: null, c2pa: false } },
       confianza: 1,
       proveedor: 'gemini',
     },
@@ -237,5 +237,5 @@ test('archivo con varios documentos (RIF + cédula): documentosAdicionales llega
   t.mock.method(documentService, 'runOcr', async () => structuredClone(multi));
   const r = await post({ ref: REL, tipo: 'cedula', aceptaRif: true });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.ocr.extraido, multi.fields);
+  assert.deepEqual(r.body.ocr.extraido, { ...multi.fields, metadatos: { software: null, c2pa: false } });
 });

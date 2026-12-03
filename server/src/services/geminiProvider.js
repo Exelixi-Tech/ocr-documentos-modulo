@@ -1185,6 +1185,60 @@ const VALIDATION_PREAMBLE =
   'Si NO coincide, devuelve solamente documentoTipo y deja el resto en null. ' +
   'NUNCA inventes datos para forzar el tipo solicitado. ';
 
+/**
+ * Señales de alteración (monitor de expedientes, 3-dic-2026). Solo se agregan al esquema y al prompt
+ * cuando el llamador pide `senalesAlteracion` (rutas internas de expedientes); el OCR del cliente
+ * (wizard RCV/personas) no cambia. Van en la MISMA llamada a Gemini.
+ */
+const SENALES_ALTERACION_PROPS = {
+  textosPlantilla: {
+    type: Type.ARRAY,
+    items: { type: Type.STRING },
+    description:
+      'Titulo y encabezado institucional impresos del documento, transcritos LITERALMENTE como se ven, ' +
+      'sin corregir ortografia ni completar letras.',
+  },
+  alteracion: {
+    type: Type.STRING,
+    enum: ['sin_senales', 'sospecha', 'alta'],
+    description: 'Nivel de sospecha de que la imagen fue retocada o generada. Conservador.',
+  },
+  motivosAlteracion: {
+    type: Type.ARRAY,
+    items: { type: Type.STRING },
+    description: 'Motivos cortos en espanol; vacio si alteracion=sin_senales.',
+  },
+};
+
+const SENALES_ALTERACION_PROMPT =
+  ' === SENALES DE ALTERACION (ademas de lo anterior) === ' +
+  'textosPlantilla: transcribe LITERALMENTE, tal como se ve, el titulo del documento y su encabezado ' +
+  'institucional (ej. "REPUBLICA BOLIVARIANA DE VENEZUELA"). NO corrijas la ortografia ni completes letras: ' +
+  'si dice "Certificado de Registacion" o "Gopiemo Bolivariano de Venezueta", escribelo asi. ' +
+  'alteracion: "sin_senales" | "sospecha" | "alta". SE CONSERVADOR: una foto normal con reflejos, ' +
+  'desenfoque, sombras, mala luz, recorte o inclinacion es "sin_senales". "sospecha" solo con una senal ' +
+  'concreta; "alta" solo con senales claras y varias. Senales validas: texto nitido sobre fondo borroso o ' +
+  'gastado, tipografias inconsistentes dentro del mismo documento, foto pegada o superpuesta, bordes o ' +
+  'sombras raras alrededor de un campo, foto de una pantalla, texto sin sentido o palabras inexistentes ' +
+  'en los textos fijos, numeros que no se leen en el resto del documento pero si nitidos en un campo. ' +
+  'motivosAlteracion: lista de motivos cortos en espanol (vacia si sin_senales). ';
+
+/** Normaliza lo que devuelve Gemini: tipos y topes; nunca confiar en el JSON crudo. */
+function normalizeSenalesAlteracion(fields) {
+  if (!fields || typeof fields !== 'object') return;
+  const lista = (v, max, largo) =>
+    (Array.isArray(v) ? v : [])
+      .filter((x) => typeof x === 'string' && x.trim())
+      .slice(0, max)
+      .map((x) => x.trim().slice(0, largo));
+  fields.textosPlantilla = lista(fields.textosPlantilla, 6, 120);
+  fields.alteracion = ['sin_senales', 'sospecha', 'alta'].includes(fields.alteracion)
+    ? fields.alteracion
+    : 'sin_senales';
+  fields.motivosAlteracion =
+    fields.alteracion === 'sin_senales' ? [] : lista(fields.motivosAlteracion, 6, 140);
+}
+
 const PROMPTS = {
   cedula:
     VALIDATION_PREAMBLE +
@@ -1314,7 +1368,11 @@ const SYSTEM_INSTRUCTION =
  * Llama a Gemini con un modelo específico y reintentos automáticos para errores
  * transitorios (5xx, rate-limit, timeout). Devuelve el JSON parseado o lanza.
  */
-async function callGeminiWithRetry(model, docType, base64, mimetype, schemaKey = docType) {
+async function callGeminiWithRetry(model, docType, base64, mimetype, schemaKey = docType, senales = false) {
+  const schema = senales
+    ? { ...SCHEMAS[schemaKey], properties: { ...SCHEMAS[schemaKey].properties, ...SENALES_ALTERACION_PROPS } }
+    : SCHEMAS[schemaKey];
+  const prompt = senales ? PROMPTS[schemaKey] + SENALES_ALTERACION_PROMPT : PROMPTS[schemaKey];
   const ai = getClient();
   const maxRetries = parseInt(process.env.GEMINI_MAX_RETRIES, 10) || 2;
   let lastErr;
@@ -1328,7 +1386,7 @@ async function callGeminiWithRetry(model, docType, base64, mimetype, schemaKey =
           {
             role: 'user',
             parts: [
-              { text: PROMPTS[schemaKey] },
+              { text: prompt },
               { inlineData: { mimeType: mimetype, data: base64 } },
             ],
           },
@@ -1336,7 +1394,7 @@ async function callGeminiWithRetry(model, docType, base64, mimetype, schemaKey =
         config: {
           systemInstruction: SYSTEM_INSTRUCTION,
           responseMimeType: 'application/json',
-          responseSchema: SCHEMAS[schemaKey],
+          responseSchema: schema,
           temperature: 0.1,
         },
       });
@@ -1354,6 +1412,7 @@ async function callGeminiWithRetry(model, docType, base64, mimetype, schemaKey =
         );
       }
 
+      if (senales && parsed) normalizeSenalesAlteracion(parsed);
       if (docType === 'certificado' && parsed) {
         normalizeCertificadoFields(parsed);
       }
@@ -1423,7 +1482,7 @@ async function extract(filePath, mimetype, docType, opts = {}) {
 
   for (const model of chain) {
     try {
-      const r = await callGeminiWithRetry(model, docType, base64, mimetype, schemaKey);
+      const r = await callGeminiWithRetry(model, docType, base64, mimetype, schemaKey, opts.senalesAlteracion === true);
       const validation = validateCriticalFields(schemaKey, r.fields);
       // Carnet con campos corridos (serial = propietario, placa = modelo…): lo descartado cuenta
       // como faltante para que lo intente el siguiente modelo de la cadena.
@@ -1528,5 +1587,5 @@ module.exports = {
   getExpedientesModelChain,
   DEFAULT_EXPEDIENTES_CHAIN,
   /** Solo para tests. */
-  _internal: { normalizeCedulaFields, validateCriticalFields, normalizeCertificadoFields, motivoCampoCorrido },
+  _internal: { normalizeSenalesAlteracion, SENALES_ALTERACION_PROMPT, SENALES_ALTERACION_PROPS, normalizeCedulaFields, validateCriticalFields, normalizeCertificadoFields, motivoCampoCorrido },
 };

@@ -34,6 +34,7 @@ const crypto = require('crypto');
 const express = require('express');
 const fs = require('fs');
 const multer = require('multer');
+const { leerMetadatosArchivo } = require('../lib/metadatosArchivo');
 const path = require('path');
 const documentService = require('../services/documentService');
 const gemini = require('../services/geminiProvider');
@@ -161,6 +162,7 @@ async function extraer(file, tipo, opts) {
     const r = await documentService.runOcr(file, tipoOcrDe(tipo), null, {
       ...opts,
       modelChain: gemini.getExpedientesModelChain(),
+      senalesAlteracion: true,
     });
     const proveedor = r?.provider || null;
     const audit = auditoriaModelo(r);
@@ -184,7 +186,10 @@ async function extraer(file, tipo, opts) {
     const attempts = Array.isArray(r.meta?.chainAttempts) ? r.meta.chainAttempts : [];
     const last = attempts[attempts.length - 1];
     const confianza = last && last.criticalOk === false ? 0.5 : 1;
-    return { extraido: r.fields || null, confianza, proveedor, ...audit };
+    const extraido = r.fields || null;
+    // Metadatos del archivo (sin IA): EXIF/XMP Software y presencia de manifiesto C2PA.
+    if (extraido) extraido.metadatos = leerMetadatosArchivo(file.path);
+    return { extraido, confianza, proveedor, ...audit };
   } catch {
     return { extraido: null, confianza: 0, motivo: 'Error al leer el documento.', proveedor: null, falla: 'tecnica' };
   }

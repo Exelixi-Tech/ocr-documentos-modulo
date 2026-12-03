@@ -126,7 +126,7 @@ test('póliza archivada: guarda en su carpeta sin pisar el archivo existente y d
   assert.equal(r.body.ubicacion, 'poliza');
   assert.match(r.body.ref, /^La Mundial de Seguros\/12345678\/2321234-26-11-1100015737\/cedula-\d+\.pdf$/);
   assert.deepEqual(r.body.ocr, {
-    extraido: { identificacion: CEDULA, nombre: 'Ana', apellido: 'Pérez' },
+    extraido: { identificacion: CEDULA, nombre: 'Ana', apellido: 'Pérez', metadatos: { software: null, c2pa: false } },
     confianza: 1,
     proveedor: 'gemini',
   });
