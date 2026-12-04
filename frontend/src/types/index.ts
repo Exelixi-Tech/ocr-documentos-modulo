@@ -20,6 +20,8 @@ export interface DocumentFile {
   name: string;
   size: number;
   mimeType: string;
+  /** URL firmada de corta vida que entrega el backend al subir (previsualización sin token). */
+  previewUrl?: string;
   url: string;
 }
 

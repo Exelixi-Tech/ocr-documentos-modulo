@@ -106,7 +106,11 @@ export async function uploadDocument(
 
     const data = response.data;
     if (data.file?.url) {
-      data.file = { ...data.file, url: resolveUploadFileUrl(data.file.url) };
+      data.file = {
+        ...data.file,
+        url: resolveUploadFileUrl(data.file.url),
+        ...(data.file.previewUrl ? { previewUrl: resolveUploadFileUrl(data.file.previewUrl) } : {}),
+      };
     }
     return data;
   } catch (err) {

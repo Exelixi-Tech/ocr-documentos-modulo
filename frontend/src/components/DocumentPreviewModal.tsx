@@ -5,7 +5,7 @@ import {
   ZoomIn, ZoomOut, RotateCcw, ScanLine,
 } from 'lucide-react';
 import type { DocumentFile } from '../types';
-import { resolveUploadFileUrl } from '../lib/app-base';
+import { authedUploadFileUrl } from '../lib/app-base';
 
 interface Props {
   open: boolean;
@@ -50,7 +50,7 @@ export function DocumentPreviewModal({ open, file, title, subtitle, onClose }: P
 
   if (!open || !file) return null;
 
-  const fileUrl = resolveUploadFileUrl(file.url);
+  const fileUrl = authedUploadFileUrl(file);
   const kind = getFileKind(file.mimeType);
   const sizeKb = (file.size / 1024).toFixed(1);
 

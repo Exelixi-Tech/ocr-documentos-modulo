@@ -6,7 +6,7 @@
  *
  * Endpoints:
  *   POST /api/documents/upload   (multipart/form-data: file, docType)
- *   GET  /files/:filename         (sirve los uploads procesados)
+ *   GET  /files/:filename         (uploads procesados; requiere token, clave interna o URL firmada)
  *   GET  /api/health              (sanity check)
  */
 require('dotenv').config();
@@ -21,6 +21,7 @@ const ocrRoutes    = require('./routes/ocr');
 const catalogRoutes = require('./routes/catalog');
 const tarjetaRoutes = require('./routes/activacionTarjeta');
 const nexusAuth    = require('./middleware/nexusAuth');
+const { filesRouter } = require('./middleware/filesAuth');
 const { getNestMonitorAppIdHeader, reportExpressError, reportRuntimeError } = require('./services/monitorReporter');
 
 const app = express();
@@ -37,7 +38,8 @@ app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
 const { uploadRoot } = require('./lib/expedienteFs');
 const UPLOAD_DIR = uploadRoot();
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-app.use('/files', express.static(UPLOAD_DIR));
+// Documentos personales: nunca públicos (token de Nexus, clave interna o URL firmada; ver middleware/filesAuth).
+app.use('/files', filesRouter(UPLOAD_DIR));
 
 // ── Swagger UI ────────────────────────────────────────────────────────────
 app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {

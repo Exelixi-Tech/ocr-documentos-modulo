@@ -6,6 +6,7 @@
  * estable que el frontend transforma en un mensaje de bus si se desea.
  */
 const express = require('express');
+const { signFileUrl } = require('../middleware/filesAuth');
 const fs      = require('fs/promises');
 const crypto  = require('crypto');
 const multer  = require('multer');
@@ -271,6 +272,8 @@ router.post('/documents/upload', upload.single('file'), async (req, res) => {
         size: req.file.size,
         mimeType: normalized.mimetype,
         url: placed.url,
+        // /files exige autenticación: URL firmada de corta vida para previsualizar sin token (flujo tarjeta).
+        previewUrl: signFileUrl(placed.url) || undefined,
       },
       ocr: ocrResult.fields,
       ocrProvider: ocrResult.provider,

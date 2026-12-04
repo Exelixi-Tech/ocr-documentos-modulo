@@ -54,3 +54,19 @@ export function publicAsset(path: string): string {
   const clean = path.replace(/^\//, '');
   return `${normalizedBase()}${clean}`;
 }
+
+/**
+ * URL para previsualizar / descargar un upload: `/files` exige autenticación y un <img> o <iframe> no manda
+ * cabeceras, así que el token de Nexus va en la query; sin token (flujo tarjeta) se usa la URL firmada del backend.
+ */
+export function authedUploadFileUrl(file: { url?: string | null; previewUrl?: string | null } | null | undefined): string {
+  const base = resolveUploadFileUrl(file?.url);
+  if (!base) return '';
+  let token = '';
+  try { token = sessionStorage.getItem('nexus_access_token_ocr') || ''; } catch { /* ignore */ }
+  if (!token) {
+    try { token = new URL(window.location.href).searchParams.get('nexus_token') || ''; } catch { /* ignore */ }
+  }
+  if (token) return `${base}${base.includes('?') ? '&' : '?'}nexus_token=${encodeURIComponent(token)}`;
+  return file?.previewUrl ? resolveUploadFileUrl(file.previewUrl) : base;
+}
