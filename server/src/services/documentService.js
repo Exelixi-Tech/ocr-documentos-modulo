@@ -10,15 +10,18 @@
  */
 
 const { priorizarPersonaNatural } = require('../lib/documentosAdicionales');
-const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'rif', 'pasaporte', 'factura'];
+// 'soporte' = documento sin lectura automatica (actuaciones de transito, cartas...): solo se guarda.
+const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'soporte'];
 
 const DOC_TYPE_LABELS = {
   cedula: 'Cedula de Identidad',
   licencia: 'Licencia de Conducir',
   certificado: 'Certificado de Circulacion',
+  certificado_medico: 'Certificado Medico Vial',
   rif: 'Registro Unico de Informacion Fiscal (RIF)',
   pasaporte: 'Pasaporte',
   factura: 'Factura fiscal',
+  soporte: 'Documento de soporte',
   desconocido: 'documento no reconocido',
 };
 
@@ -120,6 +123,14 @@ function simulateOcr(docType) {
       tipoCarnet: 'nacional',
       tipoPlaca: 'nacional',
     },
+    certificado_medico: {
+      nombre: 'Maria',
+      apellido: 'Fernandez',
+      identificacion: '18456329',
+      tipoDoc: 'V',
+      grado: '5to',
+      fechaVencimiento: '2027-06-30',
+    },
     rif: {
       rif: 'J-40123456-7',
       razonSocial: null,
@@ -151,6 +162,11 @@ async function runOcr(file, docType, tarjetaHints, opts = {}) {
   const rifSoloNatural = opts.rifSoloNatural === true;
   if (!VALID_DOC_TYPES.includes(docType)) {
     throw new Error(`Tipo de documento invalido: ${docType}`);
+  }
+
+  // Soporte: no hay extraccion ni validacion de tipo; el archivo queda guardado para revision humana.
+  if (docType === 'soporte') {
+    return { provider: 'none', fields: {} };
   }
 
   const provider = (process.env.OCR_PROVIDER || 'mock').toLowerCase();
@@ -278,6 +294,7 @@ module.exports = {
   validateDocument,
   simulateOcr,
   runOcr,
+  docTypeMatchesSlot,
   VALID_DOC_TYPES,
   DOC_TYPE_LABELS,
 };

@@ -276,6 +276,41 @@ function normalizeIdentificacionDigits(raw) {
 }
 
 /**
+ * Fecha de vencimiento de cédula / certificado médico / licencia → YYYY-MM-DD o YYYY-MM.
+ * Conserva la precisión impresa (MM-YYYY / MM/YYYY → YYYY-MM; DD/MM/YYYY → YYYY-MM-DD).
+ */
+function normalizeFechaVencimientoOcr(raw) {
+  const s = sanitizeOcrString(raw);
+  if (!s) return null;
+
+  const ymIso = s.match(/^(\d{4})[\/\-.](\d{1,2})$/);
+  const ymMy = s.match(/^(\d{1,2})[\/\-.](\d{4})$/);
+  if (ymIso || ymMy) {
+    const yyyy = Number(ymIso ? ymIso[1] : ymMy[2]);
+    const mm = Number(ymIso ? ymIso[2] : ymMy[1]);
+    if (!Number.isInteger(yyyy) || !Number.isInteger(mm) || yyyy < 1900 || yyyy > 2200 || mm < 1 || mm > 12) {
+      return null;
+    }
+    return `${yyyy}-${String(mm).padStart(2, '0')}`;
+  }
+
+  let yyyy;
+  let mm;
+  let dd;
+  const iso = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);
+  const dmy = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (iso) [, yyyy, mm, dd] = iso.map(Number);
+  else if (dmy) [, dd, mm, yyyy] = dmy.map(Number);
+  else return null;
+
+  if (!Number.isInteger(yyyy) || !Number.isInteger(mm) || !Number.isInteger(dd)) return null;
+  if (yyyy < 1900 || yyyy > 2200 || mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  const dt = new Date(Date.UTC(yyyy, mm - 1, dd));
+  if (dt.getUTCFullYear() !== yyyy || dt.getUTCMonth() !== mm - 1 || dt.getUTCDate() !== dd) return null;
+  return `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+}
+
+/**
  * Fecha de nacimiento de cédula/licencia VE → YYYY-MM-DD.
  * La cédula venezolana imprime F. NACIMIENTO como DD/MM/YYYY (08/10/1997 → 1997-10-08).
  * No interpreta MM/DD. Descarta fechas futuras o con más de 120 años.
@@ -349,7 +384,16 @@ function normalizeCedulaFields(fields) {
   limpiarDocumentosAdicionales(fields);
   // Sexo, estado civil, nacionalidad o un rótulo como nombre/apellido (foto girada): campo vacío.
   limpiarNombres(fields);
-  if (Array.isArray(fields.documentosAdicionales)) fields.documentosAdicionales.forEach(limpiarNombres);
+  if (Array.isArray(fields.documentosAdicionales)) {
+    fields.documentosAdicionales.forEach((d) => {
+      limpiarNombres(d);
+      if ('fechaVencimiento' in d) {
+        const norm = normalizeFechaVencimientoOcr(d.fechaVencimiento);
+        if (norm) d.fechaVencimiento = norm;
+        else delete d.fechaVencimiento;
+      }
+    });
+  }
   return fields;
 }
 
@@ -414,6 +458,9 @@ function normalizeCedulaPrincipal(fields) {
 
   const fechaNac = normalizeFechaNacimientoOcr(fields.fechaNacimiento);
   fields.fechaNacimiento = fechaNac;
+  if ('fechaVencimiento' in fields) {
+    fields.fechaVencimiento = normalizeFechaVencimientoOcr(fields.fechaVencimiento);
+  }
   if (esPasaporte || (fields.mrz && !isNullishOcrValue(fields.mrz))) {
     if (raw != null && !isNullishOcrValue(raw) && !fields.identificacion) fields.identificacion = String(raw);
     if (nacionalidadOcr && !isNullishOcrValue(nacionalidadOcr)) fields.nacionalidad = String(nacionalidadOcr).trim();
@@ -436,6 +483,42 @@ function normalizeLicenciaFields(fields) {
   delete fields.numeroDocumento;
   const fechaNac = normalizeFechaNacimientoOcr(fields.fechaNacimiento);
   fields.fechaNacimiento = fechaNac;
+  if ('vencimiento' in fields) {
+    fields.vencimiento = normalizeFechaVencimientoOcr(fields.vencimiento);
+  }
+  if ('fechaVencimiento' in fields) {
+    fields.fechaVencimiento = normalizeFechaVencimientoOcr(fields.fechaVencimiento);
+  }
+  limpiarNombres(fields);
+  return fields;
+}
+
+function normalizeCertificadoMedicoFields(fields) {
+  if (!fields || typeof fields !== 'object') return fields;
+  for (const key of ['nombre', 'apellido', 'identificacion', 'tipoDoc', 'grado', 'fechaExpedicion', 'fechaVencimiento']) {
+    if (key in fields) {
+      fields[key] = sanitizeOcrString(fields[key]);
+    }
+  }
+  const rawIdent = fields.identificacion;
+  if (fields.tipoDoc) {
+    const t = String(fields.tipoDoc).trim().toUpperCase();
+    fields.tipoDoc = ['V', 'E', 'P'].includes(t) ? t : null;
+  }
+  if (!fields.tipoDoc && rawIdent) {
+    const pref = String(rawIdent).trim().toUpperCase().match(/^([VEP])[-\s.]*\d/);
+    if (pref) fields.tipoDoc = pref[1];
+  }
+  const esPasaporte = fields.tipoDoc === 'P';
+  const digits = esPasaporte ? null : normalizeIdentificacionDigits(rawIdent);
+  fields.identificacion = esPasaporte ? (rawIdent || null) : (digits || null);
+  if (!fields.tipoDoc && digits) fields.tipoDoc = 'V';
+  if ('fechaExpedicion' in fields) {
+    fields.fechaExpedicion = normalizeFechaVencimientoOcr(fields.fechaExpedicion);
+  }
+  if ('fechaVencimiento' in fields) {
+    fields.fechaVencimiento = normalizeFechaVencimientoOcr(fields.fechaVencimiento);
+  }
   limpiarNombres(fields);
   return fields;
 }
@@ -708,13 +791,14 @@ function normalizeCertificadoFields(fields) {
  * primera respuesta, intentamos con el siguiente modelo de la cadena.
  */
 const CRITICAL_FIELDS = {
-  cedula:      ['identificacion', 'nombre', 'apellido'],
-  licencia:    ['numeroLicencia'],
+  cedula:             ['identificacion', 'nombre', 'apellido'],
+  licencia:           ['numeroLicencia'],
   // Marca y modelo también: una lectura con placa pero sin modelo suele ser una lectura
   // mala (VIN/placa inventados) y debe pasar al siguiente modelo.
-  certificado: ['placa', 'marca', 'modelo'],
-  rif:         ['rif'],
-  factura:     ['nfactura'],
+  certificado:        ['placa', 'marca', 'modelo'],
+  certificado_medico: ['identificacion', 'fechaVencimiento'],
+  rif:                ['rif'],
+  factura:            ['nfactura'],
 };
 
 /**
@@ -761,7 +845,7 @@ function validateCriticalFields(docType, fields) {
  */
 const DOC_TYPE_PROP = {
   type: Type.STRING,
-  enum: ['cedula', 'licencia', 'certificado', 'rif', 'pasaporte', 'factura', 'desconocido'],
+  enum: ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'desconocido'],
   description:
     'Tipo de documento DETECTADO en la imagen, INDEPENDIENTE de lo que se haya pedido. ' +
     'Devuelve "cedula" si la imagen es documento de identidad personal: ' +
@@ -773,6 +857,8 @@ const DOC_TYPE_PROP = {
     '(INTT Venezuela; el de origen es del vehiculo nuevo, aun sin certificado de circulacion) ' +
     'O "LICENCIA DE TRANSITO" / "TARJETA DE REGISTRO DE REMOLQUE O SEMIRREMOLQUE" ' +
     '(Republica de Colombia / Ministerio de Transporte). ' +
+    'Devuelve "certificado_medico" si es CERTIFICADO MEDICO PARA CONDUCIR VEHICULOS / CERTIFICADO MEDICO VIAL ' +
+    '(Colegio de Medicos / Federación Médica Venezolana / MPPS). ' +
     'Devuelve "rif" si dice "REGISTRO UNICO DE INFORMACION FISCAL" (SENIAT). ' +
     'Devuelve "pasaporte" si es un PASAPORTE / PASSPORT de cualquier pais (zona MRZ de 2 lineas con "<" al pie, la primera empieza por "P"). ' +
     'Devuelve "factura" si es ticket / factura fiscal de farmacia o comercio ' +
@@ -1150,6 +1236,38 @@ const SCHEMAS = {
     required: ['documentoTipo'],
   },
 
+  certificado_medico: {
+    type: Type.OBJECT,
+    properties: {
+      documentoTipo: DOC_TYPE_PROP,
+      nombre: { type: Type.STRING, nullable: true, description: 'Nombre(s) del titular del certificado médico' },
+      apellido: { type: Type.STRING, nullable: true, description: 'Apellido(s) del titular del certificado médico' },
+      identificacion: {
+        type: Type.STRING,
+        nullable: true,
+        description: 'Cédula / C.I. del titular del certificado médico, solo dígitos sin prefijo ni puntos.',
+      },
+      tipoDoc: {
+        type: Type.STRING,
+        nullable: true,
+        enum: ['V', 'E', 'P'],
+        description: 'V=venezolano, E=extranjero, P=pasaporte',
+      },
+      grado: {
+        type: Type.STRING,
+        nullable: true,
+        description: 'Grado para conducir autorizado (ej. 2do, 3ro, 4to, 5to) si aparece.',
+      },
+      fechaExpedicion: {
+        type: Type.STRING,
+        nullable: true,
+        description: 'Fecha de expedición en formato YYYY-MM-DD si aparece.',
+      },
+      fechaVencimiento: VENCIMIENTO_IDENTIDAD,
+    },
+    required: ['documentoTipo'],
+  },
+
   factura: {
     type: Type.OBJECT,
     properties: {
@@ -1184,6 +1302,8 @@ const VALIDATION_PREAMBLE =
   '(INTT Venezuela; el de origen es del vehiculo nuevo, aun sin certificado de circulacion) ' +
   'O "LICENCIA DE TRANSITO" / "TARJETA DE REGISTRO DE REMOLQUE O SEMIRREMOLQUE" ' +
   '(Republica de Colombia / Ministerio de Transporte); ' +
+  '"certificado_medico" si ves un CERTIFICADO MEDICO PARA CONDUCIR VEHICULOS / CERTIFICADO MEDICO VIAL ' +
+  '(Colegio de Medicos / Federacion Medica Venezolana / MPPS); ' +
   '"rif" si ves "REGISTRO UNICO DE INFORMACION FISCAL" del SENIAT; ' +
   '"pasaporte" si ves un PASAPORTE / PASSPORT de cualquier pais (zona MRZ con "<" al pie); ' +
   '"factura" si ves un ticket o factura fiscal de comercio (palabra FACTURA + numero); ' +
@@ -1298,6 +1418,12 @@ const PROMPTS = {
     'direccionFiscal = texto tras "DOMICILIO FISCAL" sin el estado ni la zona postal; estadoFiscal = estado de Venezuela al final del domicilio; ' +
     'zonaPostal = 4 digitos tras "ZONA POSTAL". fechaInscripcion y fechaVencimiento en YYYY-MM-DD (impreso DD/MM/YYYY). ' +
     'Si es persona juridica, apellido = null.',
+  certificado_medico:
+    VALIDATION_PREAMBLE +
+    'Tipo solicitado: CERTIFICADO MEDICO VIAL / CERTIFICADO MEDICO PARA CONDUCIR VEHICULOS (Venezuela). ' +
+    'Extrae identificacion (solo digitos de la cedula del titular), tipoDoc (V o E), nombre, apellido, grado, ' +
+    'fechaExpedicion (YYYY-MM-DD) y fechaVencimiento (YYYY-MM-DD si trae dia/mes/ano o YYYY-MM si solo trae mes/ano). ' +
+    'No confundas fecha de expedicion ni fecha de nacimiento con fechaVencimiento.',
   factura:
     VALIDATION_PREAMBLE +
     'Tipo solicitado: FACTURA FISCAL venezolana (ticket termico de farmacia o comercio). ' +
@@ -1369,6 +1495,9 @@ async function callGeminiWithRetry(model, docType, base64, mimetype, schemaKey =
       }
       if (docType === 'licencia' && parsed) {
         normalizeLicenciaFields(parsed);
+      }
+      if (docType === 'certificado_medico' && parsed) {
+        normalizeCertificadoMedicoFields(parsed);
       }
 
       return { fields: parsed, elapsedMs, attempt: attempt + 1 };
@@ -1484,8 +1613,11 @@ async function extract(filePath, mimetype, docType, opts = {}) {
       );
       lastErr = new Error(`Campos críticos vacíos: ${validation.missing.join(', ')}`);
       // También sin placa si fue descartada por corrida: se devuelve en null para escribirla a mano.
-      if (docType === 'certificado' && (!validation.missing.includes('placa') || descartados.includes('placa'))
-        && (!bestPartial || validation.missing.length < bestPartial.missing)) {
+      // En certificado_medico, si leyó identificación pero no el vencimiento, se prueba el siguiente modelo y se guarda parcial.
+      const parcialAceptable =
+        (docType === 'certificado' && (!validation.missing.includes('placa') || descartados.includes('placa'))) ||
+        (docType === 'certificado_medico' && !validation.missing.includes('identificacion'));
+      if (parcialAceptable && (!bestPartial || validation.missing.length < bestPartial.missing)) {
         bestPartial = { fields: r.fields, model, singleCallMs: r.elapsedMs, missing: validation.missing.length };
       }
     } catch (err) {
@@ -1535,5 +1667,12 @@ module.exports = {
   getExpedientesModelChain,
   DEFAULT_EXPEDIENTES_CHAIN,
   /** Solo para tests. */
-  _internal: { normalizeCedulaFields, validateCriticalFields, normalizeCertificadoFields, motivoCampoCorrido },
+  _internal: {
+    normalizeCedulaFields,
+    normalizeCertificadoMedicoFields,
+    normalizeFechaVencimientoOcr,
+    validateCriticalFields,
+    normalizeCertificadoFields,
+    motivoCampoCorrido,
+  },
 };

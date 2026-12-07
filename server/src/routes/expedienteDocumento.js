@@ -37,6 +37,7 @@ const multer = require('multer');
 const path = require('path');
 const documentService = require('../services/documentService');
 const gemini = require('../services/geminiProvider');
+const { extraerFirmaDeCedula } = require('../services/firmaCedulaExtractor');
 const expedienteFs = require('../lib/expedienteFs');
 const { uploadPipeline } = require('./ocr');
 
@@ -503,6 +504,21 @@ router.post('/huellas', requireInternalKey, express.json({ limit: '64kb' }), asy
   } catch (err) {
     console.error('[modulo-ocr/expediente-huellas] error:', err?.code || err?.name || 'Error');
     return res.status(500).json({ ok: false, code: 'EXPEDIENTE_HUELLAS_ERROR', message: 'No se pudieron calcular las huellas.' });
+  }
+});
+
+router.post('/extraer-firma', requireInternalKey, express.json({ limit: '16kb' }), async (req, res) => {
+  try {
+    const ref = typeof req.body?.ref === 'string' ? req.body.ref.trim() : '';
+    const abs = ref && expedienteFs.resolveExpedienteRef(ref, { rechazarEnlace: true });
+    if (!abs) return res.status(400).json({ ok: false, code: 'REF_INVALIDA' });
+    const archivo = await fs.promises.lstat(abs).catch(() => null);
+    if (!archivo?.isFile()) return res.status(404).json({ ok: false, code: 'ARCHIVO_NO_ENCONTRADO' });
+    if (archivo.size > 10 * 1024 * 1024) return res.status(413).json({ ok: false, code: 'ARCHIVO_MUY_GRANDE' });
+    const firma = await extraerFirmaDeCedula(abs);
+    return res.json({ ok: true, ...firma });
+  } catch {
+    return res.status(500).json({ ok: false, code: 'EXTRACCION_FIRMA_ERROR' });
   }
 });
 
