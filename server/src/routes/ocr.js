@@ -115,6 +115,7 @@ async function discardUpload(...paths) {
  *       - `cedula` — Cédula de identidad venezolana (V / E)
  *       - `licencia` — Licencia de conducir
  *       - `certificado` — Certificado de circulación del vehículo
+ *       - `certificado_medico` — Certificado médico vial
  *       - `rif` — RIF (persona natural o jurídica)
  *     requestBody:
  *       required: true
@@ -130,8 +131,16 @@ async function discardUpload(...paths) {
  *                 description: Imagen (JPG, PNG, WEBP, HEIC) o PDF. Máx 25 MB.
  *               docType:
  *                 type: string
- *                 enum: [cedula, licencia, certificado, rif]
+ *                 enum: [cedula, licencia, certificado, certificado_medico, rif, pasaporte, factura, soporte]
  *                 description: Tipo de documento que se está subiendo
+ *               rechazarCedulaVencida:
+ *                 type: boolean
+ *                 default: false
+ *                 description: Para cedula, true o 1 rechaza con 422 una cédula venezolana vencida o con vencimiento ilegible.
+ *               validarCertificadoMedico:
+ *                 type: boolean
+ *                 default: false
+ *                 description: Para certificado_medico, true o 1 activa la lectura OCR y la comprobación del tipo. Por defecto se archiva como certificado médico para revisión manual.
  *     responses:
  *       200:
  *         description: Documento procesado exitosamente
@@ -157,7 +166,7 @@ async function discardUpload(...paths) {
  *       413:
  *         description: Archivo demasiado grande (supera 25 MB)
  *       422:
- *         description: El documento no coincide con el tipo declarado
+ *         description: Archivo inválido, tipo o plan incompatible, o vencimiento de cédula rechazado.
  *         content:
  *           application/json:
  *             schema:
@@ -205,7 +214,10 @@ router.post('/documents/upload', upload.single('file'), async (req, res) => {
     const aceptaRif = String(req.body?.aceptaRif ?? '') === '1';
     // rifSoloNatural=1: slot de persona natural (titular/beneficiario de personas): rechaza RIF J/G/C.
     const rifSoloNatural = String(req.body?.rifSoloNatural ?? '') === '1';
-    const ocrResult = await runOcr(file, docType, tarjetaHints, { aceptaRif, rifSoloNatural, lecturaPath });
+    const rechazarCedulaVencida = ['1', 'true'].includes(req.body.rechazarCedulaVencida);
+    const validarCertificadoMedico = ['1', 'true'].includes(req.body.validarCertificadoMedico);
+    const tipoLectura = docType === 'certificado_medico' && !validarCertificadoMedico ? 'soporte' : docType;
+    const ocrResult = await runOcr(file, tipoLectura, tarjetaHints, { aceptaRif, rifSoloNatural, lecturaPath });
 
     let fileHash = null;
     try {
@@ -266,7 +278,7 @@ router.post('/documents/upload', upload.single('file'), async (req, res) => {
       });
     }
 
-    if (docType === 'cedula') {
+    if (docType === 'cedula' && rechazarCedulaVencida) {
       const error = validarVencimientoCedula(ocrResult);
       if (error) {
         await discardUpload(normalized.filePath, req.file.path);
