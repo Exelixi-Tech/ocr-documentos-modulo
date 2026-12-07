@@ -9,13 +9,14 @@
  * no romper el flujo del usuario, pero el error queda registrado.
  */
 
-// 'soporte' = documento sin lectura automatica (certificado medico, actuaciones de transito, cartas...): solo se guarda.
-const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'rif', 'pasaporte', 'factura', 'soporte'];
+// 'soporte' = documento sin lectura automatica (actuaciones de transito, cartas...): solo se guarda.
+const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'soporte'];
 
 const DOC_TYPE_LABELS = {
   cedula: 'Cedula de Identidad',
   licencia: 'Licencia de Conducir',
   certificado: 'Carnet de circulación o título de propiedad',
+  certificado_medico: 'Certificado Medico Vial',
   rif: 'Registro Unico de Informacion Fiscal (RIF)',
   pasaporte: 'Pasaporte',
   factura: 'Factura fiscal',
@@ -120,6 +121,14 @@ function simulateOcr(docType) {
       color: 'Plateado',
       tipoCarnet: 'nacional',
       tipoPlaca: 'nacional',
+    },
+    certificado_medico: {
+      nombre: 'Maria',
+      apellido: 'Fernandez',
+      identificacion: '18456329',
+      tipoDoc: 'V',
+      grado: '5to',
+      fechaVencimiento: '2027-06-30',
     },
     rif: {
       rif: 'J-40123456-7',
@@ -267,6 +276,7 @@ async function runOcr(file, docType, tarjetaHints, opts = {}) {
 
       return {
         provider: 'gemini',
+        detected,
         fields: result.fields,
         meta: result.meta,
       };
@@ -297,6 +307,7 @@ module.exports = {
   validateDocument,
   simulateOcr,
   runOcr,
+  docTypeMatchesSlot,
   VALID_DOC_TYPES,
   DOC_TYPE_LABELS,
 };

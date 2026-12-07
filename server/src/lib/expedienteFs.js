@@ -16,6 +16,7 @@ const DOC_FILE_NAMES = {
   cedula_beneficiario: 'cedula_beneficiario',
   licencia: 'licencia',
   certificado: 'certificado',
+  certificado_medico: 'certificado_medico',
   rif: 'rif',
   pasaporte: 'pasaporte',
   factura: 'factura',
@@ -300,7 +301,7 @@ function dentroDeRaiz(rel) {
  * @param {unknown} ref
  * @returns {string|null}
  */
-function resolveExpedienteRef(ref) {
+function resolveExpedienteRef(ref, { rechazarEnlace = false } = {}) {
   const raw = typeof ref === 'string' ? ref.trim() : '';
   if (!raw || raw.length > 1000 || raw.includes('\0')) return null;
   let rel = raw;
@@ -325,6 +326,7 @@ function resolveExpedienteRef(ref) {
   // Si existe, la ruta real (enlaces simbólicos resueltos) también debe quedar dentro.
   let real = null;
   try {
+    if (rechazarEnlace && fs.lstatSync(abs).isSymbolicLink()) return null;
     real = fs.realpathSync(abs);
   } catch {
     return abs;
