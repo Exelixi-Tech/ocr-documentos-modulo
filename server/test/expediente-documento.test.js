@@ -136,6 +136,23 @@ test('póliza archivada: guarda en su carpeta sin pisar el archivo existente y d
   assert.ok(tmpVacio());
 });
 
+test('soloGuardar=1 (carga pública): guarda el archivo y no lo lee con IA', async (t) => {
+  process.env.EXPEDIENTE_INTERNAL_KEY = KEY;
+  let lecturas = 0;
+  t.mock.method(documentService, 'runOcr', async () => {
+    lecturas++;
+    return { provider: 'gemini', fields: { identificacion: CEDULA }, meta: {} };
+  });
+  const r = await post(form({ ...campos, soloGuardar: '1' }));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.ocr, null);
+  assert.equal(lecturas, 0);
+  assert.match(r.body.hash, /^[0-9a-f]{64}$/);
+  assert.ok(fs.existsSync(path.join(ROOT, ...r.body.ref.split('/'))));
+  assert.ok(tmpVacio());
+});
+
 test('sin carpeta de póliza: guarda en pendiente/', async (t) => {
   process.env.EXPEDIENTE_INTERNAL_KEY = KEY;
   t.mock.method(documentService, 'runOcr', async () => ({
