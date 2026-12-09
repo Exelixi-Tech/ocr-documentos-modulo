@@ -1,3 +1,4 @@
+import { EMBARCACIONES_REQUIRED_DOCS, EMBARCACIONES_OPTIONAL_DOCS, isEmbarcacionesSession } from '../../lib/embarcaciones';
 import { useEffect, useRef, useState } from 'react';
 import {
   Upload, CheckCircle2, AlertCircle, RotateCcw, Eye,
@@ -205,6 +206,27 @@ const DOCS: DocConfig[] = [
     accent: 'from-amber-500 to-orange-500',
   },
   {
+    type: 'embarcacion',
+    label: 'Documento de Embarcación',
+    description: 'Licencia o Patente de Navegación',
+    Icon: FileText,
+    accent: 'from-blue-500 to-indigo-500',
+  },
+  {
+    type: 'renave',
+    label: 'RENAVE / Documento de Propiedad',
+    description: 'Certificado de Rematriculación o Registro Naval',
+    Icon: FileText,
+    accent: 'from-blue-500 to-indigo-500',
+  },
+  {
+    type: 'navegabilidad',
+    label: 'Certificado de Navegabilidad',
+    description: 'Opcional',
+    Icon: FileText,
+    accent: 'from-blue-500 to-indigo-500',
+  },
+  {
     type: 'pasaporte',
     label: 'Pasaporte',
     description: 'Alternativa a cédula (DDS)',
@@ -232,6 +254,9 @@ const DOCS: DocConfig[] = [
 /** Orden visual: obligatorios del vehículo primero, factura tarjeta, opcionales al final. */
 const DOC_DISPLAY_ORDER: DocType[] = [
   'cedula',
+  'embarcacion',
+  'renave',
+  'navegabilidad',
   'cedula_titular',
   'cedula_beneficiario',
   'licencia',
@@ -429,6 +454,7 @@ function UploadDocCard({
       const cedulaTitular = String(
         wiz.tomador?.identificacion
         || wiz.documents.cedula?.ocr?.identificacion
+        || (['embarcacion', 'renave', 'navegabilidad'].includes(config.type) && wiz.documents.cedula?.ocr?.rif)
         || wiz.documents.cedula_titular?.ocr?.identificacion
         || '',
       ).replace(/\D/g, '');
@@ -950,7 +976,7 @@ const EMPRESA_ID = Number(import.meta.env.VITE_EMPRESA_ID ?? 1);
 export function OcrStep() {
   const {
     documents, ocrDone, setOcrDone, setTomador, setVehicle, tomador,
-    builderProduct, carnetBinacionalMode, diligencia, setDiligencia,
+    metadataCanal, builderProduct, carnetBinacionalMode, diligencia, setDiligencia,
     titularFromCarnet, asegurado, hasDriver, conductor, tarjeta, sameInsured,
   } = useWizardStore();
   const catalogs = useCatalogs();
@@ -959,7 +985,8 @@ export function OcrStep() {
   // Producto activo y configuración desde Nexus
   const product = getProductConfig();
   const { config } = useProductConfig(EMPRESA_ID, product.id, 'ocr');
-  const ocrOpcionalCanal = useOcrOpcional(product.id);
+  const embarcaciones = product.id === 'patrimoniales' && isEmbarcacionesSession(metadataCanal);
+  const ocrOpcionalCanal = useOcrOpcional(product.id) && !embarcaciones;
   const hasVehicle = builderProduct
     ? branchHasVehicle(builderProduct.branch)
     : product.hasVehicle;
@@ -984,7 +1011,10 @@ export function OcrStep() {
     );
   }
 
-  if (product.id === 'funerario' && !builderProduct) {
+  if (embarcaciones) {
+    requiredDocs = EMBARCACIONES_REQUIRED_DOCS;
+    optionalDocs = EMBARCACIONES_OPTIONAL_DOCS;
+  } else if (product.id === 'funerario' && !builderProduct) {
     // Viajero: un solo asegurado; obligatoria solo la cédula del tomador (titular opcional, sin beneficiario).
     requiredDocs = isViajeroPersonas() ? ['cedula'] : ['cedula', 'cedula_titular'];
     optionalDocs = isViajeroPersonas() ? ['cedula_titular'] : ['cedula_beneficiario'];
@@ -1008,9 +1038,11 @@ export function OcrStep() {
     requiredDocs, optionalDocs, documents, hasVehicle, carnetBinacionalMode,
   );
   const { requiredDocs: effectiveRequired, optionalDocs: optionalConFactura } =
-    appendFacturaIfNeeded(binacionalDocs.requiredDocs, binacionalDocs.optionalDocs, tarjeta);
+    embarcaciones ? { requiredDocs, optionalDocs } : appendFacturaIfNeeded(binacionalDocs.requiredDocs, binacionalDocs.optionalDocs, tarjeta);
   // iTop R-095526: vehículo usado con el certificado a nombre de quien vende → documento de compra-venta opcional.
-  const effectiveOptional = agregarCompraVentaOpcional(effectiveRequired, optionalConFactura, hasVehicle);
+  const effectiveOptional = embarcaciones
+    ? optionalConFactura
+    : agregarCompraVentaOpcional(effectiveRequired, optionalConFactura, hasVehicle);
 
   useEffect(() => {
     if (product.id !== 'rcv') return;
@@ -1391,6 +1423,10 @@ export function OcrStep() {
               ) : (
                 /* ── Una fila: flujo normal ── */
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {embarcaciones && <>
+                    <Chip label="Embarcación" value={documents.embarcacion?.ocr?.nombreEmbarcacion || documents.renave?.ocr?.nombreEmbarcacion} />
+                    <Chip label="Matrícula" value={documents.embarcacion?.ocr?.matricula || documents.renave?.ocr?.matricula} />
+                  </>}
                   <Chip label="Nombre" value={nombre} />
                   <Chip label="Apellido" value={apellido} />
                   <Chip label="Documento" value={documento} />

@@ -8,7 +8,10 @@ export type DocType =
   | 'pasaporte'
   | 'factura'
   /** Documento de compra-venta del vehículo usado (iTop R-095526). */
-  | 'compra_venta';
+  | 'compra_venta'
+  | 'embarcacion'
+  | 'renave'
+  | 'navegabilidad';
 
 export type { DiligenciaState, TipoDiligencia } from '../lib/diligencia';
 
@@ -25,7 +28,24 @@ export interface DocumentFile {
   url: string;
 }
 
-export interface OcrResult {
+export interface NauticalOcrFields {
+  documentoTipo?: 'embarcacion' | 'renave' | 'navegabilidad' | 'desconocido';
+  nombreEmbarcacion?: string | null;
+  matricula?: string | null;
+  tipoEmbarcacion?: string | null;
+  uso?: string | null;
+  ano?: string | null;
+  motores?: string | null;
+  arqueoBruto?: string | null;
+  arqueoNeto?: string | null;
+  puertoBase?: string | null;
+  nacionalidad?: string | null;
+  fechaAdquisicion?: string | null;
+  areaNavegacion?: string | null;
+  domicilioPropietario?: string | null;
+}
+
+export interface OcrResult extends NauticalOcrFields {
   nombre?: string;
   apellido?: string;
   identificacion?: string;
@@ -37,13 +57,13 @@ export interface OcrResult {
   categoria?: string;
   vencimiento?: string;
   placa?: string;
-  marca?: string;
-  modelo?: string;
+  marca?: string | null;
+  modelo?: string | null;
   /** Alias usado por OCR carnet binacional (Colombia). */
   linea?: string;
   anio?: string;
   año?: string;
-  serial?: string;
+  serial?: string | null;
   serialMotor?: string;
   cilindrada?: string;
   tipoCarnet?: 'nacional' | 'binacional';
@@ -58,9 +78,9 @@ export interface OcrResult {
   fechaInscripcion?: string | null;
   fechaVencimiento?: string | null;
   nComprobante?: string | null;
-  propietario?: string;
-  identificacionPropietario?: string;
-  tipoDocPropietario?: string;
+  propietario?: string | null;
+  identificacionPropietario?: string | null;
+  tipoDocPropietario?: string | null;
   propietarioNombre?: string;
   propietarioApellido?: string;
   propietarioIdentificacion?: string;
