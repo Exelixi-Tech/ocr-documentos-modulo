@@ -9,10 +9,11 @@
  * no romper el flujo del usuario, pero el error queda registrado.
  */
 
-// 'soporte' = documento sin lectura automatica (actuaciones de transito, cartas...): solo se guarda.
-const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'soporte'];
+const { labels: nauticalLabels, normalizeNauticalFields } = require('./nauticalDocuments');
+const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'soporte', ...Object.keys(nauticalLabels)];
 
 const DOC_TYPE_LABELS = {
+  ...nauticalLabels,
   cedula: 'Cedula de Identidad',
   licencia: 'Licencia de Conducir',
   certificado: 'Carnet de circulación o título de propiedad',
@@ -29,6 +30,14 @@ const DOC_TYPE_LABELS = {
  * cuando Gemini devuelve desconocido pero extrajo campos utiles.
  */
 function docTypeMatchesSlot(expected, detected, fields, aceptaRif = false) {
+  if (Object.hasOwn(nauticalLabels, expected)) {
+    if (detected === expected) return true;
+    if (detected && detected !== 'desconocido') return false;
+    const nautical = normalizeNauticalFields(fields);
+    return Boolean(nautical.matricula || nautical.nombreEmbarcacion ||
+      (expected === 'navegabilidad' && (nautical.fechaVencimiento || nautical.areaNavegacion ||
+        nautical.tipoEmbarcacion || nautical.arqueoBruto || nautical.arqueoNeto || nautical.puertoBase)));
+  }
   if (!detected || detected === expected) return true;
   // Cédula o RIF en el mismo slot solo en productos que lo aceptan (patrimoniales).
   if (aceptaRif && expected === 'cedula' && detected === 'rif') return true;
@@ -97,6 +106,14 @@ function validateDocument(file, _docType) {
  * Datos simulados consistentes para el modo mock o como fallback.
  */
 function simulateOcr(docType) {
+  if (Object.hasOwn(nauticalLabels, docType)) {
+    return normalizeNauticalFields({
+      documentoTipo: docType, nombreEmbarcacion: 'MAR AZUL', matricula: 'ARSK-PJ-0123',
+      tipoEmbarcacion: 'Propulsión Mecánica', uso: 'BUQUE DE PASAJE', arqueoBruto: '2,50',
+      arqueoNeto: '0,62', puertoBase: 'CIUDAD GUAYANA', fechaVencimiento: '31/12/2027',
+      propietario: 'Maria Fernandez', identificacionPropietario: 'V-18456329',
+    });
+  }
   const mock = {
     cedula: {
       nombre: 'Maria',
@@ -189,6 +206,8 @@ async function runOcr(file, docType, tarjetaHints, opts = {}) {
       );
 
       // Validacion: el header del documento debe coincidir con el slot solicitado.
+      const nautical = Object.hasOwn(nauticalLabels, docType);
+      if (nautical) result.fields = normalizeNauticalFields(result.fields);
       const detected = result.fields && result.fields.documentoTipo;
       const tipoPJ = String(result.fields?.tipoDoc || '').toUpperCase();
       if (rifSoloNatural && ['J', 'G', 'C'].includes(tipoPJ)) {
@@ -270,7 +289,7 @@ async function runOcr(file, docType, tarjetaHints, opts = {}) {
       }
 
       // Limpiamos el campo interno de validacion antes de devolver al frontend.
-      if (result.fields && 'documentoTipo' in result.fields) {
+      if (!nautical && result.fields && 'documentoTipo' in result.fields) {
         delete result.fields.documentoTipo;
       }
 
@@ -306,8 +325,8 @@ async function runOcr(file, docType, tarjetaHints, opts = {}) {
 module.exports = {
   validateDocument,
   simulateOcr,
-  runOcr,
   docTypeMatchesSlot,
+  runOcr,
   VALID_DOC_TYPES,
   DOC_TYPE_LABELS,
 };

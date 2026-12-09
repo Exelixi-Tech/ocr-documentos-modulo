@@ -20,6 +20,9 @@ const DOC_FILE_NAMES = {
   rif: 'rif',
   pasaporte: 'pasaporte',
   factura: 'factura',
+  embarcacion: 'embarcacion',
+  renave: 'renave',
+  navegabilidad: 'navegabilidad',
 };
 
 /**
