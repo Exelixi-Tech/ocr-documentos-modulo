@@ -1,4 +1,4 @@
-import type { DocType, DocumentState, PersonData } from '../types';
+import type { DocType, DocumentState, NauticalOcrFields, PersonData } from '../types';
 import type { BuilderCatalogProduct } from '../types/builder-catalog';
 import type { DiligenciaState } from './diligencia';
 import { persistBuilderProduct, useBuilderCatalog } from './builder-catalog';
@@ -7,28 +7,20 @@ import { shouldUseTarjetaPublicApi } from '../features/activacion-tarjeta/flow';
 
 export const EXELIXI_OCR_HANDOFF_KEY = 'exelixi_ocr_handoff';
 
-export type OcrDocType =
-  | 'cedula'
-  | 'cedula_titular'
-  | 'cedula_beneficiario'
-  | 'licencia'
-  | 'certificado'
-  | 'rif'
-  | 'pasaporte'
-  | 'factura';
+export type OcrDocType = DocType;
 
-export interface OcrFields {
+export interface OcrFields extends NauticalOcrFields {
   nombre?: string;
   apellido?: string;
   identificacion?: string;
   tipoDoc?: string;
   placa?: string;
-  marca?: string;
-  modelo?: string;
+  marca?: string | null;
+  modelo?: string | null;
   linea?: string;
   anio?: string;
   año?: string;
-  serial?: string;
+  serial?: string | null;
   serialMotor?: string;
   cilindrada?: string;
   color?: string;
@@ -47,9 +39,9 @@ export interface OcrFields {
   sexo?: string;
   estadoCivil?: string;
   numeroLicencia?: string;
-  propietario?: string;
-  identificacionPropietario?: string;
-  tipoDocPropietario?: string;
+  propietario?: string | null;
+  identificacionPropietario?: string | null;
+  tipoDocPropietario?: string | null;
 }
 
 export interface ExelixiOcrHandoff {
@@ -98,6 +90,9 @@ export function buildOcrHandoff(
     'rif',
     'pasaporte',
     'factura',
+    'embarcacion',
+    'renave',
+    'navegabilidad',
   ];
   const documentHashes: Partial<Record<DocType, string>> = {};
 

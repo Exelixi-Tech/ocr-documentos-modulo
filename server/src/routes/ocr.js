@@ -128,7 +128,7 @@ async function discardUpload(...paths) {
  *                 description: Imagen (JPG, PNG, WEBP, HEIC) o PDF. Máx 25 MB.
  *               docType:
  *                 type: string
- *                 enum: [cedula, licencia, certificado, rif]
+ *                 enum: [cedula, licencia, certificado, rif, pasaporte, factura, embarcacion, renave, navegabilidad]
  *                 description: Tipo de documento que se está subiendo
  *     responses:
  *       200:
@@ -251,7 +251,9 @@ router.post('/documents/upload', upload.single('file'), async (req, res) => {
 
     const empresaNombre = resolveEmpresaNombre(req);
     const cedula = expedienteFs.sanitizeCedula(req.body?.cedulaTitular)
-      || cedulaFromOcrFields(ocrResult.fields);
+      || cedulaFromOcrFields(ocrResult.fields)
+      || (['embarcacion', 'renave', 'navegabilidad'].includes(docType)
+        ? expedienteFs.sanitizeCedula(ocrResult.fields?.identificacionPropietario) : '');
     const placed = await expedienteFs.placePending(normalized.filePath, {
       empresaNombre,
       cedula,

@@ -1,3 +1,4 @@
+import { isEmbarcacionesSession } from '../lib/embarcaciones';
 import { useState } from 'react';
 import {
   ChevronLeft, ChevronRight, FileText, UserCog, ShieldCheck, CreditCard, Car, Users, Building2,
@@ -22,7 +23,9 @@ export function TopStepper() {
   const ocrDone = useWizardStore((s) => s.ocrDone);
   const documents = useWizardStore((s) => s.documents);
   const selectedPlan = useWizardStore((s) => s.selectedPlan);
+  const metadataCanal = useWizardStore((s) => s.metadataCanal);
   const product = getProductConfig();
+  const bienLabel = product.id === 'patrimoniales' && isEmbarcacionesSession(metadataCanal) ? 'Embarcación' : 'Bien';
   const [navigating, setNavigating] = useState(false);
   const [navTarget, setNavTarget] = useState<number | null>(null);
 
@@ -31,7 +34,7 @@ export function TopStepper() {
     ocrDone,
     documents,
     selectedPlan,
-    requiredDocTypes: getDefaultRequiredDocs(product.id),
+    requiredDocTypes: getDefaultRequiredDocs(product.id, metadataCanal),
   };
 
   const STEPS = [
@@ -39,7 +42,7 @@ export function TopStepper() {
     { n: 2, label: product.hasVehicle ? 'Emisión' : 'Tomador', Icon: UserCog },
     product.hasVehicle
       ? { n: 3, label: 'Vehículo', Icon: Car }
-      : { n: 3, label: product.id === 'patrimoniales' ? 'Bien' : 'Asegurado', Icon: product.id === 'patrimoniales' ? Building2 : Users },
+      : { n: 3, label: product.id === 'patrimoniales' ? bienLabel : 'Asegurado', Icon: product.id === 'patrimoniales' ? Building2 : Users },
     { n: 4, label: 'Plan', Icon: ShieldCheck },
     { n: 5, label: 'Pago', Icon: CreditCard },
   ];
