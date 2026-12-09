@@ -1,3 +1,4 @@
+import { EMBARCACIONES_REQUIRED_DOCS, isEmbarcacionesSession } from './embarcaciones';
 import type { DocType } from '../types';
 import { isViajeroPersonas } from './personas-product-label';
 
@@ -14,18 +15,17 @@ export interface WizardNavSnapshot {
 const DEFAULT_REQUIRED: DocType[] = ['cedula', 'certificado'];
 
 /** Documentos obligatorios por producto cuando no hay config de admin. */
-export function getDefaultRequiredDocs(productId: string): DocType[] {
-  if (productId === 'funerario') {
-    // Viajero: un solo asegurado, basta la cédula del tomador.
-    return isViajeroPersonas() ? ['cedula'] : ['cedula', 'cedula_titular'];
-  }
-  if (productId === 'patrimoniales') return ['cedula'];
-  return DEFAULT_REQUIRED;
+export function getDefaultRequiredDocs(productId: string, metadataCanal?: Record<string, unknown> | null): DocType[] {
+  if (productId === 'patrimoniales') return isEmbarcacionesSession(metadataCanal) ? EMBARCACIONES_REQUIRED_DOCS : ['cedula'];
+  if (productId !== 'funerario') return DEFAULT_REQUIRED;
+  // Viajero: un solo asegurado, basta la cédula del tomador.
+  return isViajeroPersonas() ? ['cedula'] : ['cedula', 'cedula_titular'];
 }
 
 /** Indica si los documentos OCR obligatorios están procesados. */
 export function areDocumentsComplete(s: WizardNavSnapshot): boolean {
-  if (s.ocrDone) return true;
+  // El bridge puede rehidratar ocrDone antes de que se carguen los documentos locales.
+  if (s.ocrDone && !s.requiredDocTypes?.includes('embarcacion')) return true;
   // Pasado OCR (paso 2+), los documentos ya se cargaron en ese módulo.
   if (s.step >= 2) return true;
   const required = s.requiredDocTypes?.length ? s.requiredDocTypes : DEFAULT_REQUIRED;

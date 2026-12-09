@@ -853,7 +853,24 @@ const VENCIMIENTO_IDENTIDAD = {
     'DD/MM/YYYY o DD-MM-YYYY se devuelve YYYY-MM-DD; MM-YYYY o MM/YYYY se devuelve YYYY-MM sin inventar dia. Null si es ilegible o no aparece.',
 };
 
+const { fieldNames: nauticalFields, labels: nauticalLabels } = require('./nauticalDocuments');
+const nauticalSchema = {
+  type: Type.OBJECT,
+  required: ['documentoTipo'],
+  properties: {
+    documentoTipo: {
+      type: Type.STRING,
+      enum: [...DOC_TYPE_PROP.enum, ...Object.keys(nauticalLabels)],
+      description: 'Clasifica por el encabezado real. Licencia/Patente de Navegación: embarcacion; rematriculación, registro naval o título náutico: renave; certificado de navegabilidad: navegabilidad. Usa licencia y certificado para documentos vehiculares.',
+    },
+    ...Object.fromEntries(nauticalFields.map(name => [name, { type: Type.STRING, nullable: true }])),
+  },
+};
+
 const SCHEMAS = {
+  embarcacion: nauticalSchema,
+  renave: nauticalSchema,
+  navegabilidad: nauticalSchema,
   cedula: {
     type: Type.OBJECT,
     properties: {
@@ -1291,7 +1308,16 @@ const VALIDATION_PREAMBLE =
   'Si NO coincide, devuelve solamente documentoTipo y deja el resto en null. ' +
   'NUNCA inventes datos para forzar el tipo solicitado. ';
 
+const nauticalPrompt = 'Clasifica el documento aunque difiera del solicitado. Extrae solo datos legibles. ' +
+  'Lee nombre actual y matrícula del buque, tipo y servicio (uso), constructor o marca del casco, modelo, año de construcción, ' +
+  'serial del casco u OMI, y resume cantidad, marca, modelo, potencia y seriales de motores. ' +
+  'Transcribe arqueos conservando separadores impresos, puerto de registro, bandera y zona de navegación. ' +
+  'Convierte las fechas a YYYY-MM-DD: fecha de registro o adquisición en fechaAdquisicion y válido hasta en fechaVencimiento. ' +
+  'Lee propietario o armador, su tipo y número de identificación y domicilio. Devuelve null para campos ausentes.';
+
 const PROMPTS = {
+  ...Object.fromEntries(Object.entries(nauticalLabels).map(([type, label]) =>
+    [type, 'Documento solicitado: ' + label + '. ' + nauticalPrompt])),
   cedula:
     VALIDATION_PREAMBLE +
     'Tipo solicitado: DOCUMENTO DE IDENTIDAD PERSONAL (Venezuela o Colombia — flujo RCV extranjero — o PASAPORTE). ' +

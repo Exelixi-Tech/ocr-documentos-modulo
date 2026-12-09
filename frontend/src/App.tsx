@@ -1,3 +1,4 @@
+import { EMBARCACIONES_REQUIRED_DOCS, EMBARCACIONES_OPTIONAL_DOCS, isEmbarcacionesSession } from './lib/embarcaciones';
 import { useWizardStore } from './store/wizardStore';
 import { TopStepper } from './components/TopStepper';
 import { TopProgressBar } from './components/TopProgressBar';
@@ -42,6 +43,9 @@ import { isViajeroPersonas } from './lib/personas-product-label';
 const EMPRESA_ID = Number(import.meta.env.VITE_EMPRESA_ID ?? 1);
 
 const DOC_LABELS: Record<string, string> = {
+  embarcacion: 'Documento de Embarcación',
+  renave: 'RENAVE / Documento de Propiedad',
+  navegabilidad: 'Certificado de Navegabilidad',
   cedula: 'cédula del tomador',
   cedula_titular: 'cédula del titular',
   cedula_beneficiario: 'cédula del beneficiario',
@@ -99,9 +103,10 @@ export default function App() {
     return <OcrConfigPanel />;
   }
 
-  const { step, documents, diligencia, tomador, nextStep, goTo, setMetadataCanal, builderProduct, carnetBinacionalMode, tarjeta } = useWizardStore();
+  const { step, documents, diligencia, tomador, nextStep, goTo, metadataCanal, setMetadataCanal, builderProduct, carnetBinacionalMode, tarjeta } = useWizardStore();
   const product = getProductConfig();
   const { config } = useProductConfig(EMPRESA_ID, product.id, 'ocr');
+  const embarcaciones = product.id === 'patrimoniales' && isEmbarcacionesSession(metadataCanal);
   const builderCatalogMode = useBuilderCatalog();
   const { hideHeader, hideStepper, hideTrustBanner, hideFooterBar } = useUiFlags(config);
   const showCatalogPicker = builderCatalogMode && !builderProduct;
@@ -174,13 +179,14 @@ export default function App() {
           sameInsured: roles.sameInsured,
           asegurado: roles.asegurado,
           tarjeta: shouldUseTarjetaPublicApi() ? state.tarjeta : null,
-          metadataCanal: shouldUseTarjetaPublicApi() ? state.metadataCanal : null,
+          metadataCanal: (embarcaciones || shouldUseTarjetaPublicApi()) ? state.metadataCanal : null,
         },
       ),
     );
   }
 
   function resolveEffectiveOcrDocs(): { requiredDocs: DocType[]; optionalDocs: DocType[] } {
+    if (embarcaciones) return { requiredDocs: EMBARCACIONES_REQUIRED_DOCS, optionalDocs: EMBARCACIONES_OPTIONAL_DOCS };
     const hasVehicle = builderProduct
       ? branchHasVehicle(builderProduct.branch)
       : product.hasVehicle;
@@ -241,7 +247,7 @@ export default function App() {
   }
 
   const { requiredDocs: effectiveRequiredDocs } = resolveEffectiveOcrDocs();
-  const ocrOpcionalCanal = useOcrOpcional(product.id);
+  const ocrOpcionalCanal = useOcrOpcional(product.id) && !embarcaciones;
   const ocrDocsCompletos = effectiveRequiredDocs.every((d) => isDocOcrDataValid(d, documents[d]));
   // Tarjeta pagada en caja: la factura valida la compra; el OCR opcional del canal no la salta.
   const facturaTarjetaOk =
