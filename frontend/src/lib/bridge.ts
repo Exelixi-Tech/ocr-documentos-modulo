@@ -226,6 +226,17 @@ function makeBridge(): BridgeAPI {
       delete out.funeral;
     }
     out.product = prod;
+    // viewUrl es una firma temporal: no se persiste en la sesión.
+    const docsOut = out.documents as Record<string, { file?: Record<string, unknown> } | undefined> | undefined;
+    if (docsOut && typeof docsOut === 'object') {
+      out.documents = Object.fromEntries(
+        Object.entries(docsOut).map(([k, d]) => {
+          if (!d?.file || !('viewUrl' in d.file)) return [k, d];
+          const { viewUrl: _v, ...file } = d.file;
+          return [k, { ...d, file }];
+        }),
+      );
+    }
 
     // Incluye nexus_token para que módulos posteriores puedan autenticarse
     const nexusToken =

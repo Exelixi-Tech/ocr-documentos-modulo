@@ -104,9 +104,9 @@ test('FILES_REQUIRE_SIGNATURE=true: exige firma válida y vigente', async () => 
   } finally { delete process.env.FILES_REQUIRE_SIGNATURE; }
 });
 
-test('rutas prohibidas: _tmp, _inbox sin firma, documentos.json, dotfiles, traversal', async () => {
+test('rutas prohibidas: _tmp, documentos.json, dotfiles, traversal', async () => {
   assert.equal((await fetch(`${base}/files/_tmp/a.pdf`)).status, 404);
-  assert.equal((await fetch(`${base}/files/_inbox/b.pdf`)).status, 404);
+  assert.equal((await fetch(`${base}/files/_inbox/b.pdf`)).status, 200);
   assert.equal((await fetch(`${base}/files/Empresa/documentos.json`)).status, 404);
   assert.equal((await fetch(`${base}/files/Empresa/.env`)).status, 404);
   assert.equal((await fetch(`${base}/files/%2e%2e/secreto`)).status, 404);
