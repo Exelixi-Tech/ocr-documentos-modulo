@@ -138,14 +138,21 @@ function collectTokensFromBrowser(extraTokens: Iterable<string> = []): string[] 
 }
 
 /** Producto que se emite (`xproducto`/`cproducto`) según los tokens SSO del navegador. */
-export function readSsoProductInfo(): { xproducto: string; cproducto: string } {
-  const out = { xproducto: '', cproducto: '' };
-  for (const token of collectTokensFromBrowser()) {
+export function readSsoProductInfo(currentSession = false): { xproducto: string; cproducto: string; xform: string } {
+  const out = { xproducto: '', cproducto: '', xform: '' };
+  const preferred: string[] = [];
+  if (currentSession && typeof window !== 'undefined') {
+    const query = new URLSearchParams(window.location.search);
+    preferred.push(query.get('nexus_token') || query.get('session_token') || '');
+    try { preferred.push(sessionStorage.getItem('nexus_access_token_ocr') || ''); } catch { /* ignore */ }
+  }
+  for (const token of collectTokensFromBrowser(preferred)) {
     const meta = decodeTokenMetadata(token);
     if (!meta) continue;
     if (!out.xproducto) out.xproducto = String(meta.xproducto ?? '').trim();
     if (!out.cproducto) out.cproducto = String(meta.cproducto ?? '').trim();
-    if (out.xproducto && out.cproducto) break;
+    if (!out.xform) out.xform = String(meta.xform ?? '').trim();
+    if (currentSession ? out.cproducto || out.xform : out.xproducto && out.cproducto) break;
   }
   return out;
 }
