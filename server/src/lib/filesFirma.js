@@ -45,7 +45,6 @@ function esRutaProhibida(rel) {
   return false;
 }
 
-const esInbox = (rel) => rel.split('/').includes('_inbox');
 
 function hmac(rel, exp) {
   return crypto.createHmac('sha256', signingKey()).update(`${rel}|${exp}`).digest('hex');
@@ -95,7 +94,6 @@ function middlewareFiles(req, res, next) {
   if (!rel) return res.status(404).end();
   if (esRutaProhibida(rel)) return res.status(404).end();
   const firmaOk = verificarFirma(rel, req.query.exp, req.query.sig);
-  if (esInbox(rel) && !firmaOk) return res.status(404).end();
   if (requireSignature() && !firmaOk) {
     return res.status(403).json({ success: false, code: 'FILES_FIRMA_INVALIDA', message: 'Enlace no firmado o vencido.' });
   }

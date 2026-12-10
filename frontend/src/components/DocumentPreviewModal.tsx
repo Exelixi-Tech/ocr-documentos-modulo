@@ -51,7 +51,7 @@ export function DocumentPreviewModal({ open, file, title, subtitle, onClose }: P
 
   if (!open || !file) return null;
 
-  const fileUrl = getVistaLocal(file.id) ?? resolveUploadFileUrl(file.url);
+  const fileUrl = getVistaLocal(file.id) ?? (file.viewUrl ? resolveUploadFileUrl(file.viewUrl) : resolveUploadFileUrl(file.url));
   const kind = getFileKind(file.mimeType);
   const sizeKb = (file.size / 1024).toFixed(1);
 

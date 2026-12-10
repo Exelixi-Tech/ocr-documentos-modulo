@@ -24,6 +24,8 @@ export interface DocumentFile {
   size: number;
   mimeType: string;
   url: string;
+  /** URL firmada temporal (la entrega Nexus al retomar); nunca se persiste. */
+  viewUrl?: string;
 }
 
 export interface NauticalOcrFields {
