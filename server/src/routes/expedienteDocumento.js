@@ -269,14 +269,21 @@ router.post('/documento', requireInternalKey, receiveFile, async (req, res) => {
     const ref = path.relative(expedienteFs.uploadRoot(), placed.absPath).split(path.sep).join('/');
     const ubicacion = polizaDir ? 'poliza' : 'pendiente';
 
+    // 8-dic: soloGuardar=1 (carga pública de Nexus) = guardar sin leer con IA; Nexus pide la
+    // lectura después con /analizar sobre este mismo ref y la página no espera minutos.
+    const soloGuardar = String(body.soloGuardar ?? '') === '1';
     // El archivo ya quedó guardado: si el OCR falla, Nexus lo marca observado con el motivo.
-    const ocr = await extraer({ ...file, path: placed.absPath }, tipo, {
-      aceptaRif: String(body.aceptaRif ?? '') === '1',
-      rifSoloNatural: String(body.rifSoloNatural ?? '') === '1',
-    });
+    const ocr = soloGuardar
+      ? null
+      : await extraer({ ...file, path: placed.absPath }, tipo, {
+          aceptaRif: String(body.aceptaRif ?? '') === '1',
+          rifSoloNatural: String(body.rifSoloNatural ?? '') === '1',
+        });
     const hash = await hashArchivo(placed.absPath).catch(() => null);
     console.log(
-      `[modulo-ocr/expediente-documento] tipo=${tipo} ubicacion=${ubicacion} proveedor=${ocr.proveedor || '-'} modelo=${ocr.modelo || '-'} confianza=${ocr.confianza} falla=${ocr.falla || '-'}`,
+      ocr
+        ? `[modulo-ocr/expediente-documento] tipo=${tipo} ubicacion=${ubicacion} proveedor=${ocr.proveedor || '-'} modelo=${ocr.modelo || '-'} confianza=${ocr.confianza} falla=${ocr.falla || '-'}`
+        : `[modulo-ocr/expediente-documento] tipo=${tipo} ubicacion=${ubicacion} solo guardado (lectura después)`,
     );
     return res.status(200).json({ ok: true, ref, hash, ubicacion, ocr });
   } catch (err) {
