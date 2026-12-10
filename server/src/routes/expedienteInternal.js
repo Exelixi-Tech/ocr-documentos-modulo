@@ -15,6 +15,8 @@ function isLoopback(req) {
 function allowInternal(req) {
   const key = process.env.EXPEDIENTE_INTERNAL_KEY || '';
   if (key && req.headers['x-expediente-key'] === key) return true;
+  // Con EXPEDIENTE_COMMIT_EXIGE_CLAVE=true ya no se acepta loopback (Apache hace que todo llegue como loopback).
+  if (['true', '1'].includes(String(process.env.EXPEDIENTE_COMMIT_EXIGE_CLAVE || '').trim().toLowerCase())) return false;
   return isLoopback(req);
 }
 

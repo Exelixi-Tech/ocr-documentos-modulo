@@ -513,5 +513,32 @@ router.post('/huellas', requireInternalKey, express.json({ limit: '64kb' }), asy
   }
 });
 
+/**
+ * @openapi
+ * /api/internal/expedientes/firmar:
+ *   post:
+ *     tags: [Expedientes internos]
+ *     summary: URLs firmadas (HMAC, con vencimiento) para ver documentos desde el navegador
+ *     description: >
+ *       Servidor a servidor. Header `x-expediente-key` = `EXPEDIENTE_INTERNAL_KEY`. Cuerpo
+ *       `{ refs: string[] (max 200), ttlMin?: number }`. Responde `{ ok, ttlMin, items }`.
+ *       Errores por item: REF_INVALIDO, NO_ENCONTRADO.
+ */
+router.post('/firmar', requireInternalKey, express.json({ limit: '64kb' }), (req, res) => {
+  const filesFirma = require('../lib/filesFirma');
+  const refs = req.body?.refs;
+  if (!Array.isArray(refs) || !refs.length || refs.length > 200 || refs.some((r) => typeof r !== 'string')) {
+    return res.status(400).json({ ok: false, code: 'REFS_INVALIDOS', message: 'refs debe ser un arreglo de 1 a 200 textos.' });
+  }
+  if (!filesFirma.signingKey()) {
+    return res.status(503).json({ ok: false, code: 'FIRMA_NO_CONFIGURADA', message: 'Falta FILES_SIGNING_KEY.' });
+  }
+  const pedido = Number(req.body?.ttlMin);
+  const ttlMin = Number.isFinite(pedido) && pedido > 0
+    ? Math.min(pedido, filesFirma.ttlMaxMin())
+    : filesFirma.ttlPorDefectoMin();
+  return res.status(200).json({ ok: true, ttlMin, items: filesFirma.firmarRefs(refs, ttlMin) });
+});
+
 module.exports = router;
 module.exports._internal = { auditoriaModelo, empresaCandidates, extraer, tipoOcrDe };

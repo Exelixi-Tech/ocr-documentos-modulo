@@ -261,6 +261,8 @@ router.post('/documents/upload', upload.single('file'), async (req, res) => {
       docType === 'certificado'
       && ocrResult.fields?.tipoCarnet === 'binacional'
       && ocrResult.fields?.tipoPlaca === 'binacional';
+    const firmada = require('../lib/filesFirma').urlFirmadaDeAbs(placed.absPath);
+    const viewUrl = firmada ? firmada.url : null;
     return res.status(200).json({
       success: true,
       message: 'Documento procesado exitosamente.',
@@ -272,6 +274,7 @@ router.post('/documents/upload', upload.single('file'), async (req, res) => {
         mimeType: normalized.mimetype,
         url: placed.url,
       },
+      ...(viewUrl ? { viewUrl } : {}),
       ocr: ocrResult.fields,
       ocrProvider: ocrResult.provider,
       ...(fileHash ? { hash: fileHash, metadata: { docType, hash: fileHash, uploadedAt: new Date().toISOString() } } : {}),
