@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import type { DocumentFile } from '../types';
 import { resolveUploadFileUrl } from '../lib/app-base';
+import { getVistaLocal } from '../lib/api';
 
 interface Props {
   open: boolean;
@@ -50,7 +51,7 @@ export function DocumentPreviewModal({ open, file, title, subtitle, onClose }: P
 
   if (!open || !file) return null;
 
-  const fileUrl = resolveUploadFileUrl(file.url);
+  const fileUrl = getVistaLocal(file.id) ?? resolveUploadFileUrl(file.url);
   const kind = getFileKind(file.mimeType);
   const sizeKb = (file.size / 1024).toFixed(1);
 

@@ -11,11 +11,19 @@ import { attachNexusTokenAxios } from './nexus-token-client';
 const NEXUS_TOKEN_KEY = 'nexus_access_token_ocr';
 attachNexusTokenAxios(api, NEXUS_TOKEN_KEY);
 
+/** Vista previa local (blob) por id de archivo subido: no depende de /files ni de firmas. */
+const vistasLocales = new Map<string, string>();
+export function getVistaLocal(id: string | undefined | null): string | undefined {
+  return id ? vistasLocales.get(id) : undefined;
+}
+
 export interface UploadResponse {
   success: boolean;
   message: string;
   docType: DocType;
   file: DocumentFile;
+  /** URL firmada temporal (opcional); file.url sigue siendo la ruta canónica sin firma. */
+  viewUrl?: string;
   ocr: OcrResult;
   ocrProvider?: string;
   /** SHA-256 del archivo (Circular SAA-02-1079-2026). */
@@ -115,6 +123,11 @@ export async function uploadDocument(
     const data = response.data;
     if (data.file?.url) {
       data.file = { ...data.file, url: resolveUploadFileUrl(data.file.url) };
+    }
+    if (data.file?.id && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const previa = vistasLocales.get(data.file.id);
+      if (previa) URL.revokeObjectURL(previa);
+      vistasLocales.set(data.file.id, URL.createObjectURL(file));
     }
     return data;
   } catch (err) {

@@ -36,15 +36,27 @@ app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
 const { uploadRoot } = require('./lib/expedienteFs');
 const UPLOAD_DIR = uploadRoot();
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-app.use('/files', express.static(UPLOAD_DIR));
+const filesFirma = require('./lib/filesFirma');
+app.use('/files', filesFirma.middlewareFiles, express.static(UPLOAD_DIR, {
+  index: false,
+  dotfiles: 'deny',
+  setHeaders: (res) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.set('Referrer-Policy', 'no-referrer');
+  },
+}));
 
 // ── Swagger UI ────────────────────────────────────────────────────────────
-app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
-  customSiteTitle: 'OCR API · Exelixi',
-  customfavIcon: '',
-  swaggerOptions: { persistAuthorization: true },
-}));
-app.get('/docs.json', (_req, res) => res.json(swaggerSpec));
+// DOCS_PUBLICO=false oculta /docs y /docs.json (default true = comportamiento actual).
+const docsPublico = !['false', '0'].includes(String(process.env.DOCS_PUBLICO || '').trim().toLowerCase());
+if (docsPublico) {
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: 'OCR API · Exelixi',
+    customfavIcon: '',
+    swaggerOptions: { persistAuthorization: true },
+  }));
+  app.get('/docs.json', (_req, res) => res.json(swaggerSpec));
+}
 
 /**
  * @openapi
