@@ -1,12 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { docTypeMatchesSlot, VALID_DOC_TYPES, runOcr } = require('../src/services/documentService');
-const { normalizeNauticalFields } = require('../src/services/nauticalDocuments');
+const { docTypeMatchesSlot, VALID_DOC_TYPES, runOcr, validateDocument } = require('../src/services/documentService');
+const { normalizeNauticalFields, hasMinimumNauticalFields } = require('../src/services/nauticalDocuments');
+const { validateCriticalFields } = require('../src/services/geminiProvider')._internal;
 
 for (const slot of ['embarcacion', 'renave', 'navegabilidad']) {
   test(slot + ' distingue la clase real del documento', () => {
     assert.ok(VALID_DOC_TYPES.includes(slot));
-    assert.ok(docTypeMatchesSlot(slot, slot, {}));
+    assert.equal(docTypeMatchesSlot(slot, slot, {}), false);
+    assert.ok(docTypeMatchesSlot(slot, slot, { matricula: 'ARSK-CA-0145' }));
+    assert.ok(docTypeMatchesSlot(slot, slot, { nombreEmbarcacion: 'ANGEL FALLS' }));
     assert.ok(docTypeMatchesSlot(slot, 'desconocido', { matricula: 'ARSK-CA-0145' }));
     assert.ok(docTypeMatchesSlot(slot, 'desconocido', { nombreEmbarcacion: 'ANGEL FALLS' }));
     assert.equal(docTypeMatchesSlot(slot, 'desconocido', { matricula: 'N/A' }), false);
@@ -27,12 +30,38 @@ for (const slot of ['embarcacion', 'renave', 'navegabilidad']) {
     assert.equal(result.provider, 'mock');
     assert.equal(result.fields.documentoTipo, slot);
     assert.ok(result.fields.matricula);
-    assert.equal(result.fields.arqueoBruto, '2.50');
+    assert.equal(result.fields.arqueoBruto, '2.5');
+  });
+
+  test(slot + ' exige campos mínimos antes de aceptar la lectura de un modelo', () => {
+    for (const fields of [undefined, {}, { documentoTipo: slot }, { matricula: 'N/A', nombreEmbarcacion: 'NULL' }]) {
+      assert.equal(hasMinimumNauticalFields(slot, fields), false);
+      assert.deepEqual(validateCriticalFields(slot, fields), { ok: false, missing: ['matricula'] });
+    }
+    for (const fields of [{ matricula: 'ARSK-CA-0145' }, { nombreEmbarcacion: 'ANGEL FALLS' }]) {
+      assert.equal(hasMinimumNauticalFields(slot, fields), true);
+      assert.deepEqual(validateCriticalFields(slot, fields), { ok: true, missing: [] });
+    }
   });
 }
 
 test('vigencia de navegabilidad y reglas de los documentos existentes', () => {
   assert.ok(docTypeMatchesSlot('navegabilidad', 'desconocido', { fechaVencimiento: '2028-01-01' }));
+  for (const fields of [
+    { fechaVencimiento: '5/3/2026' }, { areaNavegacion: 'COSTERA' }, { tipoEmbarcacion: 'YATE' },
+    { arqueoBruto: '2,50 TRB' }, { arqueoNeto: '0,62' }, { puertoBase: 'LA GUAIRA' },
+  ]) {
+    assert.ok(docTypeMatchesSlot('navegabilidad', 'navegabilidad', fields));
+    assert.deepEqual(validateCriticalFields('navegabilidad', fields), { ok: true, missing: [] });
+    assert.equal(hasMinimumNauticalFields('embarcacion', fields), false);
+    assert.equal(hasMinimumNauticalFields('renave', fields), false);
+  }
+  assert.equal(hasMinimumNauticalFields('navegabilidad', { fechaVencimiento: '31/02/2025' }), false);
+  assert.equal(hasMinimumNauticalFields('cedula', { matricula: 'ARSK-CA-0145' }), false);
+  assert.deepEqual(VALID_DOC_TYPES, ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'soporte', 'embarcacion', 'renave', 'navegabilidad']);
+  assert.equal(validateDocument({ size: 1, mimetype: 'application/pdf' }).valid, false);
+  assert.equal(validateDocument({ size: 2048, mimetype: 'text/plain' }).valid, false);
+  assert.equal(validateDocument({ size: 2048, mimetype: 'application/pdf' }).valid, true);
   for (const slot of ['cedula', 'licencia', 'certificado', 'rif', 'pasaporte', 'factura']) {
     assert.ok(docTypeMatchesSlot(slot, slot, {}));
     assert.equal(docTypeMatchesSlot(slot, 'desconocido', {}), false);
@@ -48,7 +77,7 @@ test('normaliza arqueos, fechas e identificación y descarta marcadores vacíos'
     serial: '--', domicilioPropietario: 'NULL', identificacionPropietario: 'J-507082768',
   });
   assert.equal(fields.arqueoBruto, '37709');
-  assert.equal(fields.arqueoNeto, '2.50');
+  assert.equal(fields.arqueoNeto, '2.5');
   assert.equal(fields.fechaAdquisicion, '2025-10-02');
   assert.equal(fields.identificacionPropietario, '507082768');
   assert.equal(fields.tipoDocPropietario, 'J');
@@ -57,7 +86,112 @@ test('normaliza arqueos, fechas e identificación y descarta marcadores vacíos'
   }
 });
 
-test('upload guarda el documento con su hash y la identificación del titular o propietario', async t => {
+test('normaliza arqueos con unidades, separadores de miles y decimales', () => {
+  for (const [raw, expected] of [
+    ['2,50 TRB', '2.5'], ['37.709 UAB', '37709'], ['1,234.56', '1234.56'],
+    ['1,234.56 GT', '1234.56'], ['1.234,50 TRB', '1234.5'], ['37,709 UAB', '37709'],
+    ['37.709', '37709'], ['2.50', '2.5'], ['2.00', '2'], ['0', '0'], [12, '12'],
+    ['1.234.567,89 TRB', '1234567.89'], ['1,234,567.89 GT', '1234567.89'],
+    ['no legible', null], ['1,23,4 GT', null], ['-2 TRB', null],
+  ]) {
+    const fields = normalizeNauticalFields({ arqueoBruto: raw, arqueoNeto: raw });
+    assert.equal(fields.arqueoBruto, expected, String(raw));
+    assert.equal(fields.arqueoNeto, expected, String(raw));
+  }
+});
+
+test('normaliza fechas de uno o dos dígitos y rechaza fechas inexistentes', () => {
+  for (const [raw, expected] of [
+    ['2/10/2025', '2025-10-02'], ['5/3/2026', '2026-03-05'], ['02/10/2025', '2025-10-02'],
+    ['5-3-2026', '2026-03-05'], ['2026-3-5', '2026-03-05'], ['2026/3/5', '2026-03-05'],
+    ['29/2/2024', '2024-02-29'], ['29/2/2025', null], ['31/02/2025', null],
+    ['2026/13/5', null], ['0/3/2026', null], ['N/A', null],
+  ]) {
+    const fields = normalizeNauticalFields({ fechaAdquisicion: raw, fechaVencimiento: raw });
+    assert.equal(fields.fechaAdquisicion, expected, raw);
+    assert.equal(fields.fechaVencimiento, expected, raw);
+  }
+});
+
+test('normaliza tipos de identificación del propietario y usa el prefijo como fallback', () => {
+  for (const [type, expected] of [
+    ['V', 'V'], ['V-', 'V'], ['V.', 'V'], ['Venezolano', 'V'], ['Venezolana', 'V'],
+    ['E', 'E'], ['E-', 'E'], ['Extranjero', 'E'], ['Extranjera', 'E'],
+    ['J', 'J'], ['J-', 'J'], ['Juridico', 'J'], ['Jurídico', 'J'], ['Juridica', 'J'], ['Jurídica', 'J'], ['RIF', 'J'],
+    ['G', 'G'], ['G-', 'G'], ['Gobierno', 'G'], ['Gubernamental', 'G'], ['C', 'C'], ['C-', 'C'],
+    ['P', 'P'], ['P-', 'P'], ['Pasaporte', 'P'], ['Passport', 'P'],
+  ]) {
+    assert.equal(normalizeNauticalFields({ tipoDocPropietario: type }).tipoDocPropietario, expected, type);
+  }
+  for (const type of [undefined, null, '', 'texto no reconocido']) {
+    const fields = normalizeNauticalFields({ tipoDocPropietario: type, identificacionPropietario: 'J-50.708.276-8' });
+    assert.equal(fields.tipoDocPropietario, 'J');
+    assert.equal(fields.identificacionPropietario, '507082768');
+  }
+  assert.equal(normalizeNauticalFields({ tipoDocPropietario: 'RIF', identificacionPropietario: 'V.12345678' }).tipoDocPropietario, 'V');
+  assert.equal(normalizeNauticalFields({ tipoDocPropietario: 'desconocido' }).tipoDocPropietario, null);
+});
+
+test('conserva los pasaportes alfanuméricos del propietario', () => {
+  for (const raw of ['EM2849387', 'P-EM2849387', 'P EM2849387', 'em 2849387']) {
+    const fields = normalizeNauticalFields({ tipoDocPropietario: 'Pasaporte', identificacionPropietario: raw });
+    assert.equal(fields.tipoDocPropietario, 'P');
+    assert.equal(fields.identificacionPropietario, 'EM2849387');
+  }
+  const fields = normalizeNauticalFields({ tipoDocPropietario: 'irreconocible', identificacionPropietario: 'P-EM2849387' });
+  assert.equal(fields.tipoDocPropietario, 'P');
+  assert.equal(fields.identificacionPropietario, 'EM2849387');
+});
+
+test('la cadena Gemini reintenta lecturas náuticas vacías con el siguiente modelo sin red', async t => {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const os = require('node:os');
+  const genaiPath = require.resolve('@google/genai');
+  const providerPath = require.resolve('../src/services/geminiProvider');
+  const originalGenai = require.cache[genaiPath].exports;
+  const originalProvider = require.cache[providerPath];
+  const originalKey = process.env.GEMINI_API_KEY;
+  const calls = [];
+  let slot;
+  require.cache[genaiPath].exports = {
+    ...originalGenai,
+    GoogleGenAI: class {
+      constructor() {
+        this.models = { generateContent: async ({ model, contents }) => {
+          calls.push(model);
+          const prompt = contents[0].parts[0].text;
+          assert.ok(prompt.includes('NUNCA inventes datos para forzar el tipo solicitado'));
+          assert.ok(prompt.includes('deja todos los demás campos en null'));
+          return { text: JSON.stringify({ documentoTipo: slot, ...(model === 'valid-model' ? { matricula: 'ARSK-CA-0145' } : {}) }) };
+        } };
+      }
+    },
+  };
+  delete require.cache[providerPath];
+  process.env.GEMINI_API_KEY = 'prueba-sin-red';
+  t.after(() => {
+    require.cache[genaiPath].exports = originalGenai;
+    require.cache[providerPath] = originalProvider;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
+  });
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ocr-nautico-modelos-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'prueba.pdf');
+  await fs.writeFile(file, '%PDF-1.4 prueba');
+  const gemini = require(providerPath);
+  for (slot of ['embarcacion', 'renave', 'navegabilidad']) {
+    const result = await gemini.extract(file, 'application/pdf', slot, { modelChain: ['empty-model', 'valid-model'] });
+    assert.equal(result.meta.model, 'valid-model');
+    assert.equal(result.meta.chainAttempts[0].criticalOk, false);
+    assert.deepEqual(result.meta.chainAttempts[0].missing, ['matricula']);
+    assert.equal(result.meta.chainAttempts[1].criticalOk, true);
+  }
+  assert.deepEqual(calls, ['empty-model', 'valid-model', 'empty-model', 'valid-model', 'empty-model', 'valid-model']);
+});
+
+test('upload conserva hash y titular explícito, y usa _inbox si solo hay propietario del buque', async t => {
   const fs = require('node:fs/promises');
   const path = require('node:path');
   const os = require('node:os');
@@ -94,7 +228,9 @@ test('upload guarda el documento con su hash y la identificación del titular o 
     const body = await response.json();
     assert.equal(body.ocr.documentoTipo, slot);
     assert.equal(body.hash, hash);
-    assert.ok(body.file.url.includes('/' + (slot === 'renave' ? '11223344' : '18456329') + '/'));
+    assert.equal(body.ocr.identificacionPropietario, '18456329');
+    assert.ok(body.file.url.includes('/' + (slot === 'renave' ? '11223344' : '_inbox') + '/'));
+    assert.equal(body.file.url.includes('/18456329/'), false);
     const saved = path.join(root, body.file.url.replace('/files/', ''));
     assert.deepEqual(await fs.readFile(saved), bytes);
   }
