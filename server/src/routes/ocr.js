@@ -251,9 +251,7 @@ router.post('/documents/upload', upload.single('file'), async (req, res) => {
 
     const empresaNombre = resolveEmpresaNombre(req);
     const cedula = expedienteFs.sanitizeCedula(req.body?.cedulaTitular)
-      || cedulaFromOcrFields(ocrResult.fields)
-      || (['embarcacion', 'renave', 'navegabilidad'].includes(docType)
-        ? expedienteFs.sanitizeCedula(ocrResult.fields?.identificacionPropietario) : '');
+      || cedulaFromOcrFields(ocrResult.fields);
     const placed = await expedienteFs.placePending(normalized.filePath, {
       empresaNombre,
       cedula,

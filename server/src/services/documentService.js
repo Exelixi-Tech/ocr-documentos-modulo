@@ -10,7 +10,7 @@
  */
 
 const { priorizarPersonaNatural } = require('../lib/documentosAdicionales');
-const { labels: nauticalLabels, normalizeNauticalFields } = require('./nauticalDocuments');
+const { labels: nauticalLabels, normalizeNauticalFields, hasMinimumNauticalFields } = require('./nauticalDocuments');
 const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'rif', 'pasaporte', 'factura', ...Object.keys(nauticalLabels)];
 
 const DOC_TYPE_LABELS = {
@@ -30,12 +30,8 @@ const DOC_TYPE_LABELS = {
  */
 function docTypeMatchesSlot(expected, detected, fields, aceptaRif = false) {
   if (Object.hasOwn(nauticalLabels, expected)) {
-    if (detected === expected) return true;
-    if (detected && detected !== 'desconocido') return false;
-    const nautical = normalizeNauticalFields(fields);
-    return Boolean(nautical.matricula || nautical.nombreEmbarcacion ||
-      (expected === 'navegabilidad' && (nautical.fechaVencimiento || nautical.areaNavegacion ||
-        nautical.tipoEmbarcacion || nautical.arqueoBruto || nautical.arqueoNeto || nautical.puertoBase)));
+    if (detected && detected !== expected && detected !== 'desconocido') return false;
+    return hasMinimumNauticalFields(expected, fields);
   }
   if (!detected || detected === expected) return true;
   // Cédula o RIF en el mismo slot solo en productos que lo aceptan (patrimoniales).

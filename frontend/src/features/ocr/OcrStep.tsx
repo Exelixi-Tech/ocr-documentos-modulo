@@ -42,6 +42,7 @@ import {
   sanitizeOcrString,
   validateCedulaOcr,
   isDocOcrDataValid,
+  isValidNauticalOcr,
 } from '../../lib/identificacion';
 import { toast } from '../../store/toastStore';
 import { Badge } from '../../components/ui/Badge';
@@ -469,6 +470,23 @@ function UploadDocCard({
           });
           return;
         }
+      }
+
+      if (
+        (config.type === 'embarcacion' || config.type === 'renave' || config.type === 'navegabilidad')
+        && !isValidNauticalOcr(config.type, result.ocr as Record<string, unknown> | undefined)
+      ) {
+        toast.error(
+          'No pudimos leer los datos de la embarcación',
+          'Sube una imagen más nítida o legible del documento.',
+          7000,
+        );
+        setDocState(config.type, {
+          status: 'error',
+          progress: 0,
+          error: 'No se detectaron datos náuticos válidos. Sube una imagen más clara.',
+        });
+        return;
       }
 
       if (config.type === 'certificado' && tarjeta) {

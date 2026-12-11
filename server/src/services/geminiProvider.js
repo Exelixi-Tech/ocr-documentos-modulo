@@ -722,6 +722,11 @@ const CRITICAL_FIELDS = {
  * Devuelve { ok, missing[] } para diagnóstico.
  */
 function validateCriticalFields(docType, fields) {
+  if (Object.hasOwn(nauticalLabels, docType)) {
+    return hasMinimumNauticalFields(docType, fields)
+      ? { ok: true, missing: [] }
+      : { ok: false, missing: ['matricula'] };
+  }
   // Solo cédula o RIF (patrimoniales): empresa válida con RIF + razón social, sin apellido.
   if (docType === 'cedula_rif') {
     const hasId = Boolean(
@@ -783,7 +788,7 @@ const DOC_TYPE_PROP = {
 /**
  * Esquemas de respuesta por tipo de documento.
  */
-const { fieldNames: nauticalFields, labels: nauticalLabels } = require('./nauticalDocuments');
+const { fieldNames: nauticalFields, labels: nauticalLabels, hasMinimumNauticalFields } = require('./nauticalDocuments');
 const nauticalSchema = {
   type: Type.OBJECT,
   required: ['documentoTipo'],
@@ -1202,7 +1207,14 @@ const VALIDATION_PREAMBLE =
   'Si NO coincide, devuelve solamente documentoTipo y deja el resto en null. ' +
   'NUNCA inventes datos para forzar el tipo solicitado. ';
 
-const nauticalPrompt = 'Clasifica el documento aunque difiera del solicitado. Extrae solo datos legibles. ' +
+const nauticalPrompt =
+  'PASO 1 (OBLIGATORIO): Clasifica honestamente el encabezado real en documentoTipo: ' +
+  '"embarcacion" (Licencia/Patente de Navegación), "renave" (registro naval o propiedad náutica), ' +
+  '"navegabilidad" (Certificado de Navegabilidad), "cedula", "rif", "pasaporte", "licencia", ' +
+  '"certificado", "factura" o "desconocido", aunque difiera del documento solicitado. ' +
+  'PASO 2: Extrae datos SOLO SI corresponde al documento náutico solicitado y es legible. ' +
+  'Si no coincide o no es legible, deja todos los demás campos en null. ' +
+  'NUNCA inventes datos para forzar el tipo solicitado. ' +
   'Lee nombre actual y matrícula del buque, tipo y servicio (uso), constructor o marca del casco, modelo, año de construcción, ' +
   'serial del casco u OMI, y resume cantidad, marca, modelo, potencia y seriales de motores. ' +
   'Transcribe arqueos conservando separadores impresos, puerto de registro, bandera y zona de navegación. ' +
