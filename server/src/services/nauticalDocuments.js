@@ -19,16 +19,26 @@ function clean(value) {
 
 function tonnage(value) {
   if (!value) return null;
-  const decimal = /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(value)
-    ? value.replace(/\./g, '') : value;
-  return /^\d+(?:[.,]\d+)?$/.test(decimal)
-    ? decimal.replace(',', '.').replace(/\.0+$/, '') : null;
+  const match = value.match(/^(\d+(?:[.,]\d+)*)(?:\s*[A-Za-z]+)?$/);
+  if (!match) return null;
+  let decimal = match[1];
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(decimal)) {
+    decimal = decimal.replace(/\./g, '').replace(',', '.');
+  } else if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(decimal)) {
+    decimal = decimal.replace(/,/g, '');
+  } else {
+    decimal = decimal.replace(',', '.');
+  }
+  return /^\d+(?:\.\d+)?$/.test(decimal) && Number.isFinite(Number(decimal))
+    ? String(Number(decimal)) : null;
 }
 
 function date(value) {
   if (!value) return null;
-  const iso = value.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const yearFirst = value.replace(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/, '$3-$2-$1');
+  const match = yearFirst.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (!match) return null;
+  const iso = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
   const parsed = new Date(iso);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(iso) ? iso : null;
 }
@@ -42,10 +52,33 @@ function normalizeNauticalFields(raw) {
   fields.fechaVencimiento = date(fields.fechaVencimiento);
   if (!/^\d{4}$/.test(fields.ano)) fields.ano = null;
   const id = fields.identificacionPropietario;
-  const prefix = fields.tipoDocPropietario || id?.match(/^[VEJGCP]/i)?.[0];
-  fields.tipoDocPropietario = /^[VEJGCP]$/i.test(prefix) ? prefix.toUpperCase() : null;
-  fields.identificacionPropietario = id?.replace(/\D/g, '') || null;
+  const type = fields.tipoDocPropietario?.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/[-.\s]/g, '');
+  const aliases = {
+    VENEZOLANO: 'V', VENEZOLANA: 'V', EXTRANJERO: 'E', EXTRANJERA: 'E',
+    JURIDICO: 'J', JURIDICA: 'J', GOBIERNO: 'G', GUBERNAMENTAL: 'G',
+    PASAPORTE: 'P', PASSPORT: 'P',
+  };
+  const prefix = id?.match(/^([VEJGCP])(?=[-\s.]|[A-Z0-9])/i)?.[1].toUpperCase();
+  fields.tipoDocPropietario = type === 'RIF' ? (prefix || 'J')
+    : (/^[VEJGCP]$/.test(type) ? type : (aliases[type] || prefix || null));
+  fields.identificacionPropietario = fields.tipoDocPropietario === 'P'
+    ? (id?.toUpperCase().replace(/^P[-\s]+/, '').replace(/[^A-Z0-9]/g, '') || null)
+    : (id?.replace(/\D/g, '') || null);
   return fields;
 }
 
-module.exports = { labels, fieldNames, normalizeNauticalFields };
+function hasMinimumNauticalFields(docType, fields) {
+  const nautical = normalizeNauticalFields(fields);
+  if (docType === 'embarcacion' || docType === 'renave') {
+    return Boolean(nautical.matricula || nautical.nombreEmbarcacion);
+  }
+  if (docType === 'navegabilidad') {
+    return Boolean(nautical.matricula || nautical.nombreEmbarcacion || nautical.fechaVencimiento ||
+      nautical.areaNavegacion || nautical.tipoEmbarcacion || nautical.arqueoBruto ||
+      nautical.arqueoNeto || nautical.puertoBase);
+  }
+  return false;
+}
+
+module.exports = { labels, fieldNames, normalizeNauticalFields, hasMinimumNauticalFields };
