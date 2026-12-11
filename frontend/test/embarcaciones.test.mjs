@@ -7,6 +7,7 @@ test('documentos de embarcaciones desde metadatos, URL y SSO', async t => {
   t.after(() => vite.close());
   const { getDefaultRequiredDocs, areDocumentsComplete } = await vite.ssrLoadModule('/src/lib/wizard-navigation.ts');
   const { buildOcrHandoff } = await vite.ssrLoadModule('/src/lib/exelixi-handoff.ts');
+  const { isValidNauticalOcr, isDocOcrDataValid } = await vite.ssrLoadModule('/src/lib/identificacion.ts');
   const required = ['cedula', 'embarcacion', 'renave'];
   const defaults = meta => getDefaultRequiredDocs('patrimoniales', meta);
   for (const meta of [{ cproducto: 'EMB' }, { cproducto: ' emb ' }, { xform: 'FormEmbarcaciones' }]) {
@@ -36,5 +37,24 @@ test('documentos de embarcaciones desde metadatos, URL y SSO', async t => {
   for (const slot of ['embarcacion', 'renave', 'navegabilidad']) {
     assert.deepEqual(handoff.ocrData[slot], documents[slot].ocr);
     assert.equal(handoff.documentHashes[slot], documents[slot].hash);
+    for (const ocr of [undefined, null, {}, { documentoTipo: slot }, { matricula: 'N/A', nombreEmbarcacion: 'NULL' }]) {
+      assert.equal(isValidNauticalOcr(slot, ocr), false);
+      assert.equal(isDocOcrDataValid(slot, { status: 'done', ocr }), false);
+    }
+    for (const ocr of [{ matricula: 'ARSK-CA-0145' }, { nombreEmbarcacion: 'ANGEL FALLS' }]) {
+      assert.equal(isValidNauticalOcr(slot, ocr), true);
+      assert.equal(isDocOcrDataValid(slot, { status: 'done', ocr }), true);
+      assert.equal(isDocOcrDataValid(slot, { status: 'error', ocr }), false);
+    }
   }
+  for (const field of ['fechaVencimiento', 'areaNavegacion', 'tipoEmbarcacion', 'arqueoBruto', 'arqueoNeto', 'puertoBase']) {
+    const ocr = { [field]: field === 'fechaVencimiento' ? '2027-10-07' : 'dato legible' };
+    assert.equal(isValidNauticalOcr('navegabilidad', ocr), true);
+    assert.equal(isDocOcrDataValid('navegabilidad', { status: 'done', ocr }), true);
+    assert.equal(isValidNauticalOcr('embarcacion', ocr), false);
+    assert.equal(isValidNauticalOcr('renave', ocr), false);
+  }
+  documents.embarcacion.ocr = {};
+  assert.equal(isDocOcrDataValid('embarcacion', documents.embarcacion), false);
+  assert.equal(isValidNauticalOcr('cedula', { matricula: 'ARSK-CA-0145' }), false);
 });

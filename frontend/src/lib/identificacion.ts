@@ -101,6 +101,19 @@ export function validateCedulaOcr(ocr?: Record<string, unknown> | null): {
   };
 }
 
+export function isValidNauticalOcr(docType: DocType, ocr?: Record<string, unknown> | null): boolean {
+  if (docType === 'embarcacion' || docType === 'renave') {
+    return Boolean(sanitizeOcrString(ocr?.matricula) || sanitizeOcrString(ocr?.nombreEmbarcacion));
+  }
+  if (docType === 'navegabilidad') {
+    return Boolean(sanitizeOcrString(ocr?.matricula) || sanitizeOcrString(ocr?.nombreEmbarcacion) ||
+      sanitizeOcrString(ocr?.fechaVencimiento) || sanitizeOcrString(ocr?.areaNavegacion) ||
+      sanitizeOcrString(ocr?.tipoEmbarcacion) || sanitizeOcrString(ocr?.arqueoBruto) ||
+      sanitizeOcrString(ocr?.arqueoNeto) || sanitizeOcrString(ocr?.puertoBase));
+  }
+  return false;
+}
+
 /**
  * Verifica si un documento requerido está completado Y contiene datos OCR válidos
  * (es decir, no devolvió datos nulos / vacíos).
@@ -109,6 +122,10 @@ export function isDocOcrDataValid(docType: DocType, docState?: DocumentState | n
   if (!docState || docState.status !== 'done') return false;
   const ocr = docState.ocr;
   if (!ocr || typeof ocr !== 'object') return false;
+
+  if (docType === 'embarcacion' || docType === 'renave' || docType === 'navegabilidad') {
+    return isValidNauticalOcr(docType, ocr as Record<string, unknown>);
+  }
 
   if (isCedulaOcrSlot(docType) || docType === 'rif') {
     return validateCedulaOcr(ocr as Record<string, unknown>).valid;
