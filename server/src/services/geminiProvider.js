@@ -696,6 +696,10 @@ function normalizeCertificadoFields(fields) {
   const propietarios = variantesPropietario(fields);
   mapPropietarioFromNacionalCarnet(fields);
   descartarCamposCorridos(fields, [...new Set([...propietarios, ...variantesPropietario(fields)])]);
+  // El motor es opcional: si se leyó el serial de carrocería en su lugar, queda vacío.
+  if (fields.serialMotor && soloAlfanumerico(fields.serialMotor) === soloAlfanumerico(fields.serial)) {
+    fields.serialMotor = null;
+  }
 
   delete fields.anio;
   delete fields.vin;
@@ -1050,7 +1054,7 @@ const SCHEMAS = {
       serialMotor: {
         type: Type.STRING,
         description:
-          'Numero de motor. Colombia: NÚMERO DE MOTOR. Remolques/semirremolques suelen no tenerlo (null). ' +
+          'Numero de motor. Venezuela: campo SERIAL MOTOR si esta impreso; si no, null. Colombia: NÚMERO DE MOTOR. Remolques/semirremolques suelen no tenerlo (null). ' +
           'Si aparece ****** devuelve null.',
       },
       cilindrada: {
@@ -1292,8 +1296,11 @@ const PROMPTS = {
     '=== SI tipoCarnet=nacional (Venezuela) === ' +
     'ANO: esquina INFERIOR DERECHA AAAA/AAAA; solo el primer ano. ' +
     'NUNCA uses el numero tras "/" en la linea del MODELO (ej. "BR200-2 / 22"). ' +
-    'MODELO: codigo completo bajo la marca (ej. "BR200-2"). linea y cilindrada y serialMotor: null. ' +
+    'MODELO: codigo completo bajo la marca (ej. "BR200-2"). linea y cilindrada: null. ' +
     'serial: serial de carroceria. Extrae COLOR si aparece. ' +
+    'serialMotor: copia el campo "SERIAL MOTOR" / "SERIAL DEL MOTOR" tal cual, solo si esta impreso (Certificado de Registro de Vehiculo, ' +
+    'Certificado de Origen). El carnet de circulacion suele NO traerlo: en ese caso null. ' +
+    'NUNCA copies ahi el serial de carroceria, el N.I.V. ni el serial de chasis. ' +
     'propietario = nombre del titular si aparece en el documento. ' +
     'identificacionPropietario = C.I. / cédula del titular (solo digitos). ' +
     'tipoDocPropietario = V, E o J segun el prefijo del documento. ' +
@@ -1476,7 +1483,9 @@ async function extract(filePath, mimetype, docType, opts = {}) {
       const validation = validateCriticalFields(schemaKey, r.fields);
       // Carnet con campos corridos (serial = propietario, placa = modelo…): lo descartado cuenta
       // como faltante para que lo intente el siguiente modelo de la cadena.
-      const descartados = (docType === 'certificado' && r.fields && r.fields._camposDescartados) || [];
+      // El serial de motor es opcional: descartarlo no obliga a releer con otro modelo.
+      const descartados = ((docType === 'certificado' && r.fields && r.fields._camposDescartados) || [])
+        .filter((campo) => campo !== 'serialMotor');
       for (const campo of descartados) {
         if (!validation.missing.includes(campo)) validation.missing.push(campo);
       }

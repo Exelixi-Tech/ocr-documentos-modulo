@@ -176,3 +176,22 @@ test('extranjero/binacional: también descarta serial = propietario (placa VE vi
   assert.equal(f.serial, null);
   assert.equal(f.serialMotor, '8XA11UJ8069022650');
 });
+
+// iTop R-095526: el motor del certificado se compara con el del compra-venta, pero es opcional.
+test('serial de motor igual al de carrocería → null (no es el motor)', () => {
+  const f = normalizeCertificadoFields({ ...structuredClone(QUINTERO_BUENO), serialMotor: '8XA11UJ-8069022650' });
+  assert.equal(f.serialMotor, null);
+  assert.equal(f.serial, '8XA11UJ8069022650');
+});
+
+test('extract: sin serial de motor, o con uno no creíble, no se relee con otro modelo', async () => {
+  for (const serialMotor of [null, 'NO PORTA']) {
+    limpiar();
+    respuestas['gemini-3.1-pro-preview'] = { ...QUINTERO_BUENO, serialMotor };
+    const r = await extraer();
+    assert.deepEqual(llamadas, ['gemini-3.1-pro-preview']);
+    assert.equal(r.fields.serialMotor, null);
+    assert.equal(r.fields.placa, 'GCP64G');
+    assert.equal(r.meta.partial, undefined);
+  }
+});
