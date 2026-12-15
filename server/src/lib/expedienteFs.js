@@ -23,6 +23,7 @@ const DOC_FILE_NAMES = {
   embarcacion: 'embarcacion',
   renave: 'renave',
   navegabilidad: 'navegabilidad',
+  compra_venta: 'compra_venta',
 };
 
 /**

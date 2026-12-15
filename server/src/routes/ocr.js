@@ -15,6 +15,7 @@ const { v4: uuidv4 } = require('uuid');
 const { validateDocument, runOcr, VALID_DOC_TYPES } = require('../services/documentService');
 const expedienteFs = require('../lib/expedienteFs');
 const { recortarDocumento } = require('../services/documentCrop');
+const { imagenesAPdf } = require('../lib/imagenesAPdf');
 
 const { validarVencimientoCedula } = require('../lib/vencimientoCedula');
 const router = express.Router();
@@ -101,6 +102,25 @@ async function discardUpload(...paths) {
   }
 }
 
+/** Páginas máximas del documento de compra-venta fotografiado (iTop R-095526). */
+const MAX_PAGINAS_COMPRA_VENTA = 8;
+/** Tipos que aceptan varias fotos en una misma subida (se unen en un PDF). */
+const TIPOS_VARIAS_PAGINAS = new Set(['compra_venta']);
+
+/**
+ * Varias fotos del mismo documento → un solo PDF en _tmp (una página por foto, en el orden recibido).
+ * Devuelve un objeto con la forma del `req.file` de multer para seguir el flujo normal.
+ * @param {Array<{ path: string, mimetype: string, originalname?: string }>} files
+ */
+async function unirPaginasEnPdf(files) {
+  const buf = await imagenesAPdf(files.map((f) => f.path));
+  const out = path.join(expedienteFs.uploadRoot(), '_tmp', `${uuidv4()}.pdf`);
+  await fs.writeFile(out, buf);
+  await discardUpload(...files.map((f) => f.path));
+  const base = String(files[0].originalname || 'documento').replace(/\.[^.]+$/, '');
+  return { path: out, mimetype: 'application/pdf', size: buf.length, originalname: `${base}.pdf` };
+}
+
 /**
  * @openapi
  * /api/documents/upload:
@@ -117,6 +137,7 @@ async function discardUpload(...paths) {
  *       - `certificado` — Certificado de circulación del vehículo
  *       - `certificado_medico` — Certificado médico vial
  *       - `rif` — RIF (persona natural o jurídica)
+ *       - `compra_venta` — Documento de compra-venta del vehículo (PDF o hasta 8 fotos, que se unen en un PDF)
  *     requestBody:
  *       required: true
  *       content:
@@ -131,7 +152,7 @@ async function discardUpload(...paths) {
  *                 description: Imagen (JPG, PNG, WEBP, HEIC) o PDF. Máx 25 MB.
  *               docType:
  *                 type: string
- *                 enum: [cedula, licencia, certificado, certificado_medico, rif, pasaporte, factura, soporte, embarcacion, renave, navegabilidad]
+ *                 enum: [cedula, licencia, certificado, certificado_medico, rif, pasaporte, factura, soporte, compra_venta, embarcacion, renave, navegabilidad]
  *                 description: Tipo de documento que se está subiendo
  *               rechazarCedulaVencida:
  *                 type: boolean
@@ -184,15 +205,34 @@ async function discardUpload(...paths) {
  *       500:
  *         description: Error interno del servidor
  */
-router.post('/documents/upload', upload.single('file'), async (req, res) => {
+// Varias fotos (campo `file` repetido) solo para el documento de compra-venta; el resto sigue con un archivo.
+router.post('/documents/upload', upload.array('file', MAX_PAGINAS_COMPRA_VENTA), async (req, res) => {
+  const recibidos = Array.isArray(req.files) ? req.files : [];
   let lecturaPath = null;
   try {
-    if (!req.file) return res.status(400).json({ success: false, message: 'No se recibio ningun archivo.' });
+    if (!recibidos.length) return res.status(400).json({ success: false, message: 'No se recibio ningun archivo.' });
 
     const { docType } = req.body;
-    if (!docType) return res.status(400).json({ success: false, message: 'El campo docType es requerido.' });
-    if (!VALID_DOC_TYPES.includes(docType)) {
-      return res.status(400).json({ success: false, message: `Tipo invalido: ${docType}` });
+    if (!docType || !VALID_DOC_TYPES.includes(docType) || (recibidos.length > 1 && !TIPOS_VARIAS_PAGINAS.has(docType))) {
+      await discardUpload(...recibidos.map((f) => f.path));
+      if (!docType) return res.status(400).json({ success: false, message: 'El campo docType es requerido.' });
+      if (!VALID_DOC_TYPES.includes(docType)) {
+        return res.status(400).json({ success: false, message: `Tipo invalido: ${docType}` });
+      }
+      return res.status(400).json({ success: false, message: 'Sube un solo archivo para este documento.' });
+    }
+    if (recibidos.length > 1) {
+      // Un PDF ya trae sus páginas: no se mezcla con fotos.
+      if (recibidos.some((f) => f.mimetype === 'application/pdf')) {
+        await discardUpload(...recibidos.map((f) => f.path));
+        return res.status(400).json({
+          success: false,
+          message: 'Para varias páginas sube solo fotos, o un único PDF con todo el documento.',
+        });
+      }
+      req.file = await unirPaginasEnPdf(recibidos);
+    } else {
+      req.file = recibidos[0];
     }
 
     // Antes de normalizeImage, que reduce la foto y borra el original.

@@ -58,7 +58,7 @@ test('vigencia de navegabilidad y reglas de los documentos existentes', () => {
   }
   assert.equal(hasMinimumNauticalFields('navegabilidad', { fechaVencimiento: '31/02/2025' }), false);
   assert.equal(hasMinimumNauticalFields('cedula', { matricula: 'ARSK-CA-0145' }), false);
-  assert.deepEqual(VALID_DOC_TYPES, ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'soporte', 'embarcacion', 'renave', 'navegabilidad']);
+  assert.deepEqual(VALID_DOC_TYPES, ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'soporte', 'compra_venta', 'embarcacion', 'renave', 'navegabilidad']);
   assert.equal(validateDocument({ size: 1, mimetype: 'application/pdf' }).valid, false);
   assert.equal(validateDocument({ size: 2048, mimetype: 'text/plain' }).valid, false);
   assert.equal(validateDocument({ size: 2048, mimetype: 'application/pdf' }).valid, true);

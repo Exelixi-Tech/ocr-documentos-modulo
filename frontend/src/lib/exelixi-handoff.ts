@@ -42,6 +42,11 @@ export interface OcrFields extends NauticalOcrFields {
   propietario?: string | null;
   identificacionPropietario?: string | null;
   tipoDocPropietario?: string | null;
+  /** Documento de compra-venta (iTop R-095526). */
+  nombreComprador?: string | null;
+  apellidoComprador?: string | null;
+  identificacionComprador?: string | null;
+  tipoDocComprador?: string | null;
 }
 
 export interface ExelixiOcrHandoff {
@@ -93,6 +98,7 @@ export function buildOcrHandoff(
     'embarcacion',
     'renave',
     'navegabilidad',
+    'compra_venta',
   ];
   const documentHashes: Partial<Record<DocType, string>> = {};
 

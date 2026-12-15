@@ -37,6 +37,7 @@ const { GoogleGenAI, Type } = require('@google/genai');
 const { aplicarGuardRif } = require('./rifNormalizer');
 const { aplicarPasaporte } = require('./mrzParser');
 const { stripSerialTokens } = require('./ownerNameTokens');
+const { normalizeCompraVentaFields, missingCompraVentaFields } = require('./compraVentaDocument');
 
 const DEFAULT_PRIMARY_MODEL = 'gemini-3.1-pro-preview';
 const DEFAULT_FALLBACK_CHAIN = [
@@ -770,6 +771,7 @@ const CRITICAL_FIELDS = {
   certificado_medico: ['identificacion', 'fechaVencimiento'],
   rif:                ['rif'],
   factura:            ['nfactura'],
+  // compra_venta: identificación del comprador + placa o serial (ver validateCriticalFields).
 };
 
 /**
@@ -803,6 +805,7 @@ function validateCriticalFields(docType, fields) {
     if (faltaDireccionRif) missing.push('direccionFiscal');
     return { ok: missing.length === 0, missing };
   }
+  if (docType === 'compra_venta') return missingCompraVentaFields(fields);
   const required = CRITICAL_FIELDS[docType] || [];
   const missing = [];
   for (const f of required) {
@@ -827,7 +830,7 @@ function validateCriticalFields(docType, fields) {
  */
 const DOC_TYPE_PROP = {
   type: Type.STRING,
-  enum: ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'desconocido'],
+  enum: ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'compra_venta', 'desconocido'],
   description:
     'Tipo de documento DETECTADO en la imagen, INDEPENDIENTE de lo que se haya pedido. ' +
     'Devuelve "cedula" si la imagen es documento de identidad personal: ' +
@@ -845,6 +848,9 @@ const DOC_TYPE_PROP = {
     'Devuelve "pasaporte" si es un PASAPORTE / PASSPORT de cualquier pais (zona MRZ de 2 lineas con "<" al pie, la primera empieza por "P"). ' +
     'Devuelve "factura" si es ticket / factura fiscal de farmacia o comercio ' +
     '(FARMATODO, FARMAHORRO, etc.) con la palabra FACTURA y un numero de factura. ' +
+    'Devuelve "compra_venta" si es un DOCUMENTO DE VENTA de un vehiculo (notaria, registro o SAREN) con frases como ' +
+    '"doy en venta pura y simple, perfecta e irrevocable"; si el archivo trae tambien el certificado del vehiculo ' +
+    'y el tipo solicitado es certificado, devuelve "certificado". ' +
     'Devuelve "desconocido" si no es ninguno de los anteriores.',
 };
 
@@ -1290,6 +1296,30 @@ const SCHEMAS = {
     },
     required: ['documentoTipo'],
   },
+
+  // Documento de compra-venta de vehiculo usado (iTop R-095526).
+  compra_venta: {
+    type: Type.OBJECT,
+    properties: {
+      documentoTipo: DOC_TYPE_PROP,
+      nombreComprador: { type: Type.STRING, description: 'Nombre(s) del COMPRADOR: la persona a quien se le da en venta el vehiculo.' },
+      apellidoComprador: { type: Type.STRING, description: 'Apellido(s) del COMPRADOR.' },
+      identificacionComprador: { type: Type.STRING, description: 'Cedula o RIF del COMPRADOR, solo digitos (sin V-, puntos ni guiones).' },
+      tipoDocComprador: { type: Type.STRING, description: 'Letra del documento del COMPRADOR: V, E o J.' },
+      propietarioAnterior: { type: Type.STRING, description: 'Nombre completo de quien VENDE el vehiculo (propietario anterior).' },
+      identificacionPropietarioAnterior: { type: Type.STRING, description: 'Cedula o RIF de quien VENDE, solo digitos.' },
+      tipoDocPropietarioAnterior: { type: Type.STRING, description: 'Letra del documento de quien VENDE: V, E o J.' },
+      placa: { type: Type.STRING, description: 'Placa del vehiculo vendido, sin espacios ni guiones (ej. AE123KT).' },
+      serial: { type: Type.STRING, description: 'Serial de carroceria / NIV / VIN del vehiculo vendido.' },
+      serialMotor: { type: Type.STRING, description: 'Serial del motor del vehiculo vendido.' },
+      marca: { type: Type.STRING, description: 'Marca del vehiculo (ej. TOYOTA).' },
+      modelo: { type: Type.STRING, description: 'Modelo del vehiculo (ej. COROLLA).' },
+      anio: { type: Type.STRING, description: 'Ano del vehiculo en 4 digitos.' },
+      color: { type: Type.STRING, description: 'Color del vehiculo.' },
+      fechaDocumento: { type: Type.STRING, description: 'Fecha de la venta o de la autenticacion en YYYY-MM-DD, si aparece.' },
+    },
+    required: ['documentoTipo'],
+  },
 };
 
 const VALIDATION_PREAMBLE =
@@ -1308,6 +1338,8 @@ const VALIDATION_PREAMBLE =
   '"rif" si ves "REGISTRO UNICO DE INFORMACION FISCAL" del SENIAT; ' +
   '"pasaporte" si ves un PASAPORTE / PASSPORT de cualquier pais (zona MRZ con "<" al pie); ' +
   '"factura" si ves un ticket o factura fiscal de comercio (palabra FACTURA + numero); ' +
+  '"compra_venta" si ves un documento de venta de vehiculo (notaria, registro o SAREN: "doy en venta pura y simple, ' +
+  'perfecta e irrevocable"); si ademas trae el certificado del vehiculo y el tipo solicitado es certificado, devuelve "certificado"; ' +
   '"desconocido" en cualquier otro caso. ' +
   'PASO 2: Si y SOLO SI documentoTipo coincide con el tipo solicitado, extrae los demas campos. ' +
   'Si NO coincide, devuelve solamente documentoTipo y deja el resto en null. ' +
@@ -1452,11 +1484,24 @@ const PROMPTS = {
     'NO uses el numero de Ticket, Tienda, Caja, ni el serial del pie (T4XX...). ' +
     'Puede aparecer un item "Tarjeta La Mundial" o "Poliza de Gastos Funerarios"; no lo copies como nfactura. ' +
     'itemLaMundial = copia literal de esa linea de item; si no hay ningun item de La Mundial/poliza/seguro, deja itemLaMundial vacio.',
+  compra_venta:
+    VALIDATION_PREAMBLE +
+    'Tipo solicitado: DOCUMENTO DE COMPRA-VENTA de un vehiculo usado (Venezuela). ' +
+    'El archivo puede tener varias paginas: planilla del SAREN, el documento de venta, la nota de autenticacion ' +
+    'de la notaria, el certificado de registro del INTT, cedulas y otros soportes. Si alguna pagina es el documento ' +
+    'de venta, documentoTipo="compra_venta". Toma los datos del TEXTO DE LA VENTA (no de la planilla ni del certificado). ' +
+    'En la frase "doy en venta pura y simple, perfecta e irrevocable a ..." (o "vendo a ..."), la persona que recibe ' +
+    'el vehiculo es el COMPRADOR y la que declara que vende es el propietario anterior. NUNCA los inviertas. ' +
+    'identificacionComprador y identificacionPropietarioAnterior: solo digitos (V-12.345.678 -> 12345678) y la letra va en tipoDoc. ' +
+    'Si el comprador tiene varios nombres y apellidos, nombreComprador = nombres y apellidoComprador = apellidos. ' +
+    'Vehiculo: placa sin espacios ni guiones; serial = serial de carroceria / NIV / VIN; serialMotor = serial del motor; ' +
+    'marca, modelo, anio (4 digitos) y color tal como los describe la venta. Si un dato no aparece en la venta pero si ' +
+    'en el certificado del mismo archivo, puedes tomarlo de alli.',
 };
 
 const SYSTEM_INSTRUCTION =
-  'Eres un extractor OCR estricto de documentos oficiales de vehiculos, identidad ' +
-  'y facturas fiscales venezolanas (tickets de farmacia). ' +
+  'Eres un extractor OCR estricto de documentos oficiales de vehiculos, identidad, ' +
+  'documentos de compra-venta de vehiculos y facturas fiscales venezolanas (tickets de farmacia). ' +
   'SIEMPRE empiezas verificando el header del documento (titulo y emisor) ' +
   'para determinar `documentoTipo`. Devuelve EXCLUSIVAMENTE un JSON con ' +
   'los campos pedidos. Si un campo no es legible o no aparece, usa null. ' +
@@ -1518,6 +1563,9 @@ async function callGeminiWithRetry(model, docType, base64, mimetype, schemaKey =
       }
       if (docType === 'certificado_medico' && parsed) {
         normalizeCertificadoMedicoFields(parsed);
+      }
+      if (docType === 'compra_venta' && parsed) {
+        normalizeCompraVentaFields(parsed);
       }
 
       return { fields: parsed, elapsedMs, attempt: attempt + 1 };
@@ -1645,9 +1693,11 @@ async function extract(filePath, mimetype, docType, opts = {}) {
       lastErr = new Error(`Campos críticos vacíos: ${validation.missing.join(', ')}`);
       // También sin placa si fue descartada por corrida: se devuelve en null para escribirla a mano.
       // En certificado_medico, si leyó identificación pero no el vencimiento, se prueba el siguiente modelo y se guarda parcial.
+      // Compra-venta con el comprador leído pero sin placa/serial: sirve igual (el vehículo sale del certificado).
       const parcialAceptable =
         (docType === 'certificado' && (!validation.missing.includes('placa') || descartados.includes('placa'))) ||
-        (docType === 'certificado_medico' && !validation.missing.includes('identificacion'));
+        (docType === 'certificado_medico' && !validation.missing.includes('identificacion')) ||
+        (docType === 'compra_venta' && !validation.missing.includes('identificacionComprador'));
       if (parcialAceptable && (!bestPartial || validation.missing.length < bestPartial.missing)) {
         bestPartial = { fields: r.fields, model, singleCallMs: r.elapsedMs, missing: validation.missing.length };
       }

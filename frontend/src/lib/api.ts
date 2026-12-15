@@ -83,7 +83,8 @@ export class DocTypeMismatchError extends Error {
  * Uploads a document to the server with upload progress reporting.
  */
 export async function uploadDocument(
-  file: File,
+  /** Varias fotos solo en el documento de compra-venta: el servidor las une en un PDF. */
+  file: File | File[],
   docType: DocType,
   onProgress: (pct: number) => void,
   extras?: {
@@ -99,7 +100,7 @@ export async function uploadDocument(
   },
 ): Promise<UploadResponse> {
   const form = new FormData();
-  form.append('file', file);
+  for (const f of Array.isArray(file) ? file : [file]) form.append('file', f);
   form.append('docType', toOcrEngineDocType(docType));
   const cedula = String(extras?.cedulaTitular || '').replace(/\D/g, '');
   if (cedula) form.append('cedulaTitular', cedula);
@@ -124,7 +125,8 @@ export async function uploadDocument(
     if (data.file?.url) {
       data.file = { ...data.file, url: resolveUploadFileUrl(data.file.url) };
     }
-    if (data.file?.id && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    // Varias fotos (compra-venta) se unen en un PDF en el servidor: la vista local de una foto no sirve.
+    if (data.file?.id && !Array.isArray(file) && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       const previa = vistasLocales.get(data.file.id);
       if (previa) URL.revokeObjectURL(previa);
       vistasLocales.set(data.file.id, URL.createObjectURL(file));
