@@ -282,8 +282,8 @@ function normalizeFechaVencimientoOcr(raw) {
   const s = sanitizeOcrString(raw);
   if (!s) return null;
 
-  const ymIso = s.match(/^(\d{4})[\/\-.](\d{1,2})$/);
-  const ymMy = s.match(/^(\d{1,2})[\/\-.](\d{4})$/);
+  const ymIso = s.match(/^(\d{4})\s*[\/\-.]\s*(\d{1,2})$/);
+  const ymMy = s.match(/^(\d{1,2})\s*[\/\-.]\s*(\d{4})$/);
   if (ymIso || ymMy) {
     const yyyy = Number(ymIso ? ymIso[1] : ymMy[2]);
     const mm = Number(ymIso ? ymIso[2] : ymMy[1]);
@@ -296,8 +296,8 @@ function normalizeFechaVencimientoOcr(raw) {
   let yyyy;
   let mm;
   let dd;
-  const iso = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);
-  const dmy = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  const iso = s.match(/^(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})$/);
+  const dmy = s.match(/^(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})$/);
   if (iso) [, yyyy, mm, dd] = iso.map(Number);
   else if (dmy) [, dd, mm, yyyy] = dmy.map(Number);
   else return null;
@@ -1265,9 +1265,17 @@ const SCHEMAS = {
       fechaExpedicion: {
         type: Type.STRING,
         nullable: true,
-        description: 'Fecha de expedición en formato YYYY-MM-DD si aparece.',
+        description: 'Fecha rotulada EXPEDIDO / FECHA DE EXPEDICIÓN (puede venir como DD / MM / YYYY), devuelta en YYYY-MM-DD si aparece.',
       },
-      fechaVencimiento: VENCIMIENTO_IDENTIDAD,
+      fechaVencimiento: {
+        type: Type.STRING,
+        nullable: true,
+        description:
+          'Fecha de vencimiento del certificado médico vial, rotulada VENCE / VENCIMIENTO / VÁLIDO HASTA ' +
+          '(puede venir manuscrita o impresa con espacios, p. ej. "27 / 01 / 2030" → "2030-01-27"). ' +
+          'DD/MM/YYYY o DD-MM-YYYY se devuelve YYYY-MM-DD; MM-YYYY o MM/YYYY se devuelve YYYY-MM sin inventar dia. ' +
+          'NO uses la fecha de EXPEDIDO ni de nacimiento. Null solo si es ilegible o no aparece.',
+      },
     },
     required: ['documentoTipo'],
   },
@@ -1480,8 +1488,9 @@ const PROMPTS = {
     VALIDATION_PREAMBLE +
     'Tipo solicitado: CERTIFICADO MEDICO VIAL / CERTIFICADO MEDICO PARA CONDUCIR VEHICULOS (Venezuela). ' +
     'Extrae identificacion (solo digitos de la cedula del titular), tipoDoc (V o E), nombre, apellido, grado, ' +
-    'fechaExpedicion (YYYY-MM-DD) y fechaVencimiento (YYYY-MM-DD si trae dia/mes/ano o YYYY-MM si solo trae mes/ano). ' +
-    'No confundas fecha de expedicion ni fecha de nacimiento con fechaVencimiento.',
+    'fechaExpedicion (campo EXPEDIDO, YYYY-MM-DD) y fechaVencimiento (campo VENCE / VENCIMIENTO / VALIDO HASTA: ' +
+    'YYYY-MM-DD si trae dia/mes/ano —ej. "27 / 01 / 2030" → "2030-01-27"— o YYYY-MM si solo trae mes/ano). ' +
+    'No confundas EXPEDIDO ni fecha de nacimiento con fechaVencimiento.',
   factura:
     VALIDATION_PREAMBLE +
     'Tipo solicitado: FACTURA FISCAL venezolana (ticket termico de farmacia o comercio). ' +
