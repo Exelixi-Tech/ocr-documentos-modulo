@@ -23,13 +23,21 @@ function soloAlfanumerico(value) {
   return s ? s.toUpperCase().replace(/[^0-9A-Z]/g, '') || null : null;
 }
 
-/** Cédula o RIF: letra del tipo (si viene pegada) y solo dígitos. «V-15.700.385» → V / 15700385. */
+/**
+ * Cédula o RIF: letra del tipo (si viene pegada) y solo dígitos. «V-15.700.385» → V / 15700385.
+ * Persona natural (V/E) leída con su RIF personal («V-15700385-2» o 9 dígitos): una cédula tiene como
+ * máximo 8 dígitos, así que el 9.º es el dígito verificador y se quita; también los ceros de relleno
+ * del RIF («V-05123456-7» → 5123456). Si no, el asegurado saldría con una cédula que no existe.
+ */
 function separarIdentificacion(rawId, rawTipo) {
   const s = texto(rawId);
   const tipoExplicito = texto(rawTipo)?.toUpperCase().charAt(0) || null;
   const m = s ? s.toUpperCase().match(/^([VEJGP])[\s.\-:]*(.+)$/) : null;
   const tipo = TIPOS_DOC.has(tipoExplicito) ? tipoExplicito : (m ? m[1] : null);
-  const digitos = s ? (m ? m[2] : s).replace(/\D/g, '') : '';
+  let digitos = s ? (m ? m[2] : s).replace(/\D/g, '') : '';
+  if ((tipo === 'V' || tipo === 'E') && digitos.length === 9) {
+    digitos = digitos.slice(0, 8).replace(/^0+/, '');
+  }
   return { tipo: tipo === 'G' ? 'J' : tipo, identificacion: digitos || null };
 }
 

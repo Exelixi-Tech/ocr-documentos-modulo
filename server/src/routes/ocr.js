@@ -360,6 +360,8 @@ router.post('/documents/upload', upload.array('file', MAX_PAGINAS_COMPRA_VENTA),
     });
   } catch (err) {
     console.error('[modulo-ocr/upload] error:', err);
+    // Varias fotos del compra-venta: si falló la unión (foto ilegible), no dejar las páginas en _tmp.
+    if (recibidos.length > 1) await discardUpload(...recibidos.map((f) => f.path));
     return res.status(500).json({ success: false, message: err.message || 'Error interno.' });
   } finally {
     if (lecturaPath) await discardUpload(lecturaPath);

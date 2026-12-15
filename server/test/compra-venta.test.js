@@ -66,6 +66,21 @@ test('RIF del comprador: tipo J y G → J', () => {
   assert.equal(f.identificacionComprador, '200001234');
 });
 
+test('persona natural leída con su RIF: se quita el dígito verificador y el relleno', () => {
+  const a = normalizeCompraVentaFields({ identificacionComprador: 'V-20111222-5' });
+  assert.equal(a.identificacionComprador, '20111222');
+  assert.equal(a.tipoDocComprador, 'V');
+  const b = normalizeCompraVentaFields({ identificacionComprador: '201112225', tipoDocComprador: 'E' });
+  assert.equal(b.identificacionComprador, '20111222');
+  const c = normalizeCompraVentaFields({ identificacionPropietarioAnterior: 'V-09888777-1' });
+  assert.equal(c.identificacionPropietarioAnterior, '9888777');
+  // Cédula de 8 dígitos y RIF de empresa (9 dígitos) no se tocan.
+  assert.equal(normalizeCompraVentaFields({ identificacionComprador: 'V-20.111.222' }).identificacionComprador, '20111222');
+  assert.equal(normalizeCompraVentaFields({ identificacionComprador: 'J-40123456-7' }).identificacionComprador, '401234567');
+  // Sin letra no se adivina: 9 dígitos quedan igual (podría ser un RIF J).
+  assert.equal(normalizeCompraVentaFields({ identificacionComprador: '401234567' }).identificacionComprador, '401234567');
+});
+
 test('campos críticos: comprador + placa o serial', () => {
   assert.deepEqual(missingCompraVentaFields({ identificacionComprador: '20111222', placa: 'AB123CD' }).missing, []);
   assert.deepEqual(missingCompraVentaFields({ identificacionComprador: '20111222', serial: '8XBBA42E6ER000001' }).missing, []);
@@ -183,6 +198,15 @@ test('ruta: 3 fotos del compra-venta → un PDF en pendiente/ sin pisar; otros t
   const r5 = await enviar('certificado', jpgs.slice(0, 1));
   assert.equal(r5.status, 200);
   assert.equal(r5.body.ocr.placa, 'AE123KT');
+
+  // Páginas que no son imágenes: falla la unión y las páginas no quedan en _tmp.
+  const basura = path.join(dir, 'basura.jpg');
+  fs.writeFileSync(basura, Buffer.alloc(4096, 7));
+  const r6 = await enviar('compra_venta', [
+    { ruta: basura, tipo: 'image/jpeg', nombre: 'x1.jpg' },
+    { ruta: basura, tipo: 'image/jpeg', nombre: 'x2.jpg' },
+  ]);
+  assert.equal(r6.status, 500);
 
   const tmp = path.join(ROOT, '_tmp');
   assert.deepEqual(fs.existsSync(tmp) ? fs.readdirSync(tmp) : [], []);

@@ -1304,7 +1304,7 @@ const SCHEMAS = {
       documentoTipo: DOC_TYPE_PROP,
       nombreComprador: { type: Type.STRING, description: 'Nombre(s) del COMPRADOR: la persona a quien se le da en venta el vehiculo.' },
       apellidoComprador: { type: Type.STRING, description: 'Apellido(s) del COMPRADOR.' },
-      identificacionComprador: { type: Type.STRING, description: 'Cedula o RIF del COMPRADOR, solo digitos (sin V-, puntos ni guiones).' },
+      identificacionComprador: { type: Type.STRING, description: 'Cedula del COMPRADOR si es persona natural (NO su RIF), o RIF si es empresa; solo digitos (sin V-, puntos ni guiones).' },
       tipoDocComprador: { type: Type.STRING, description: 'Letra del documento del COMPRADOR: V, E o J.' },
       propietarioAnterior: { type: Type.STRING, description: 'Nombre completo de quien VENDE el vehiculo (propietario anterior).' },
       identificacionPropietarioAnterior: { type: Type.STRING, description: 'Cedula o RIF de quien VENDE, solo digitos.' },
@@ -1492,7 +1492,8 @@ const PROMPTS = {
     'de venta, documentoTipo="compra_venta". Toma los datos del TEXTO DE LA VENTA (no de la planilla ni del certificado). ' +
     'En la frase "doy en venta pura y simple, perfecta e irrevocable a ..." (o "vendo a ..."), la persona que recibe ' +
     'el vehiculo es el COMPRADOR y la que declara que vende es el propietario anterior. NUNCA los inviertas. ' +
-    'identificacionComprador y identificacionPropietarioAnterior: solo digitos (V-12.345.678 -> 12345678) y la letra va en tipoDoc. ' +
+    'identificacionComprador y identificacionPropietarioAnterior: persona natural = numero de CEDULA (no el RIF), empresa = RIF; ' +
+    'solo digitos (V-12.345.678 -> 12345678) y la letra va en tipoDoc. ' +
     'Si el comprador tiene varios nombres y apellidos, nombreComprador = nombres y apellidoComprador = apellidos. ' +
     'Vehiculo: placa sin espacios ni guiones; serial = serial de carroceria / NIV / VIN; serialMotor = serial del motor; ' +
     'marca, modelo, anio (4 digitos) y color tal como los describe la venta. Si un dato no aparece en la venta pero si ' +
