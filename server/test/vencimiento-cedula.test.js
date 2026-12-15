@@ -52,6 +52,16 @@ test('la normalizacion de identidad conserva el mes de vencimiento de una cedula
   assert.equal(cmExt.identificacion, '12345678');
   assert.equal(cmExt.tipoDoc, 'E');
   assert.equal(cmExt.fechaVencimiento, '2028-10-15');
+  assert.equal(normalizeFechaVencimientoOcr('27 / 01 / 2030'), '2030-01-27');
+  assert.equal(normalizeFechaVencimientoOcr('05 / 2025'), '2025-05');
+  const cmEspacios = normalizeCertificadoMedicoFields({
+    documentoTipo: 'certificado_medico',
+    identificacion: '40.101.920',
+    fechaExpedicion: '27 / 01 / 2025',
+    fechaVencimiento: '27 / 01 / 2030',
+  });
+  assert.equal(cmEspacios.fechaExpedicion, '2025-01-27');
+  assert.equal(cmEspacios.fechaVencimiento, '2030-01-27');
   assert.equal(normalizeFechaVencimientoOcr('2030-02-019'), null);
 });
 
