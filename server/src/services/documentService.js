@@ -10,7 +10,8 @@
  */
 
 const { priorizarPersonaNatural } = require('../lib/documentosAdicionales');
-const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'rif', 'pasaporte', 'factura'];
+const compraVenta = require('./compraVentaDocument');
+const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'rif', 'pasaporte', 'factura', 'compra_venta'];
 
 const DOC_TYPE_LABELS = {
   cedula: 'Cedula de Identidad',
@@ -19,6 +20,7 @@ const DOC_TYPE_LABELS = {
   rif: 'Registro Unico de Informacion Fiscal (RIF)',
   pasaporte: 'Pasaporte',
   factura: 'Factura fiscal',
+  compra_venta: compraVenta.LABEL,
   desconocido: 'documento no reconocido',
 };
 
@@ -54,6 +56,12 @@ function docTypeMatchesSlot(expected, detected, fields, aceptaRif = false) {
     const serial = String(fields.serial ?? fields.serialCarroceria ?? '').replace(/[^0-9A-Za-z]/g, '');
     const hasVehiculo = Boolean(fields.marca || fields.modelo);
     return (placa.length >= 5 || serial.length >= 10) && hasVehiculo;
+  }
+
+  // Documento de compra-venta (iTop R-095526) que Gemini no clasificó: vale si trae la identificación
+  // del comprador y la placa o el serial del vehículo.
+  if (expected === 'compra_venta') {
+    return compraVenta.hasMinimumCompraVentaFields(fields);
   }
 
   return false;
@@ -123,6 +131,21 @@ function simulateOcr(docType) {
     rif: {
       rif: 'J-40123456-7',
       razonSocial: null,
+    },
+    compra_venta: {
+      nombreComprador: 'Pedro',
+      apellidoComprador: 'Ficticio',
+      identificacionComprador: '20111222',
+      tipoDocComprador: 'V',
+      propietarioAnterior: 'Ana Prueba',
+      identificacionPropietarioAnterior: '9888777',
+      tipoDocPropietarioAnterior: 'V',
+      placa: 'AE123KT',
+      marca: 'Toyota',
+      modelo: 'Corolla',
+      anio: '2020',
+      serial: 'VIN20TOYCO2020001',
+      color: 'Plateado',
     },
   };
   return mock[docType] || {};
@@ -274,6 +297,7 @@ async function runOcr(file, docType, tarjetaHints, opts = {}) {
 }
 
 module.exports = {
+  docTypeMatchesSlot,
   validateDocument,
   simulateOcr,
   runOcr,

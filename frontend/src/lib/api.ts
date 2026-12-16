@@ -67,7 +67,8 @@ export class DocTypeMismatchError extends Error {
  * Uploads a document to the server with upload progress reporting.
  */
 export async function uploadDocument(
-  file: File,
+  /** Varias fotos solo en el documento de compra-venta: el servidor las une en un PDF. */
+  file: File | File[],
   docType: DocType,
   onProgress: (pct: number) => void,
   extras?: {
@@ -83,7 +84,7 @@ export async function uploadDocument(
   },
 ): Promise<UploadResponse> {
   const form = new FormData();
-  form.append('file', file);
+  for (const f of Array.isArray(file) ? file : [file]) form.append('file', f);
   form.append('docType', toOcrEngineDocType(docType));
   const cedula = String(extras?.cedulaTitular || '').replace(/\D/g, '');
   if (cedula) form.append('cedulaTitular', cedula);

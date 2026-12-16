@@ -108,6 +108,7 @@ const initialState: WizardState = {
     rif: defaultDoc(),
     pasaporte: defaultDoc(),
     factura: defaultDoc(),
+    compra_venta: defaultDoc(),
   },
   ocrDone: false,
   tomador: defaultTomador(),

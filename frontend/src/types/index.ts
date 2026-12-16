@@ -6,7 +6,9 @@ export type DocType =
   | 'certificado'
   | 'rif'
   | 'pasaporte'
-  | 'factura';
+  | 'factura'
+  /** Documento de compra-venta del vehículo usado (iTop R-095526). */
+  | 'compra_venta';
 
 export type { DiligenciaState, TipoDiligencia } from '../lib/diligencia';
 
@@ -63,6 +65,14 @@ export interface OcrResult {
   propietarioApellido?: string;
   propietarioIdentificacion?: string;
   nfactura?: string;
+  /** Documento de compra-venta (iTop R-095526): comprador = asegurado propuesto. */
+  nombreComprador?: string | null;
+  apellidoComprador?: string | null;
+  identificacionComprador?: string | null;
+  tipoDocComprador?: string | null;
+  /** Quien vende (propietario anterior): solo para comparar, no se muestra como rol. */
+  propietarioAnterior?: string | null;
+  identificacionPropietarioAnterior?: string | null;
 }
 
 export interface DocumentState {

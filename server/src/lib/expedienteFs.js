@@ -19,6 +19,7 @@ const DOC_FILE_NAMES = {
   rif: 'rif',
   pasaporte: 'pasaporte',
   factura: 'factura',
+  compra_venta: 'compra_venta',
 };
 
 /**

@@ -15,7 +15,8 @@ export type OcrDocType =
   | 'certificado'
   | 'rif'
   | 'pasaporte'
-  | 'factura';
+  | 'factura'
+  | 'compra_venta';
 
 export interface OcrFields {
   nombre?: string;
@@ -50,6 +51,11 @@ export interface OcrFields {
   propietario?: string;
   identificacionPropietario?: string;
   tipoDocPropietario?: string;
+  /** Documento de compra-venta (iTop R-095526). */
+  nombreComprador?: string | null;
+  apellidoComprador?: string | null;
+  identificacionComprador?: string | null;
+  tipoDocComprador?: string | null;
 }
 
 export interface ExelixiOcrHandoff {
@@ -98,6 +104,7 @@ export function buildOcrHandoff(
     'rif',
     'pasaporte',
     'factura',
+    'compra_venta',
   ];
   const documentHashes: Partial<Record<DocType, string>> = {};
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Upload, CheckCircle2, AlertCircle, RotateCcw, Eye,
   IdCard, Car, FileText, Building2, Sparkles, ScanLine,
-  MousePointerClick, Camera, Images,
+  MousePointerClick, Camera, Images, Handshake, Plus, X,
 } from 'lucide-react';
 import { useWizardStore } from '../../store/wizardStore';
 import { uploadDocument, DocTypeMismatchError, PlanVehicleMismatchError } from '../../lib/api';
@@ -30,6 +30,14 @@ import {
 } from '../../lib/ocr-binacional';
 import { extractTomadorFromCertificado } from '../../lib/carnet-propietario';
 import { resolveOcrPersonRoles } from '../../lib/ocr-person-roles';
+import {
+  MAX_PAGINAS_COMPRA_VENTA,
+  agregarCompraVentaOpcional,
+  compradorDesdeCompraVenta,
+  cruzarCompraVentaConCertificado,
+  mismaIdentificacionComprador,
+  textoAvisosCruce,
+} from '../../lib/compra-venta';
 import { useOcrOpcional } from '../../hooks/useOcrOpcional';
 import { isCedulaOcrSlot } from '../../lib/ocr-engine-doc';
 import { applyFuneralOcrCedulas } from '../../lib/funeral-ocr-apply';
@@ -109,14 +117,17 @@ function HiddenFileInputs({
   inputRef,
   cameraRef,
   onPick,
+  multiple = false,
 }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   cameraRef: React.RefObject<HTMLInputElement | null>;
-  onPick: (file: File) => void;
+  onPick: (files: File[]) => void;
+  /** Permite elegir varias fotos a la vez (documento de varias páginas). */
+  multiple?: boolean;
 }) {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) onPick(file);
+    const files = Array.from(e.target.files ?? []);
+    if (files.length) onPick(files);
     e.target.value = '';
   };
 
@@ -129,6 +140,7 @@ function HiddenFileInputs({
         ref={inputRef}
         type="file"
         accept="image/*,image/heic,image/heif,.pdf"
+        multiple={multiple}
         className={hiddenInputClass}
         tabIndex={-1}
         aria-hidden
@@ -185,6 +197,14 @@ const DOCS: DocConfig[] = [
     accent: 'from-blue-500 to-indigo-500',
   },
   {
+    type: 'compra_venta',
+    label: 'Documento de compra-venta',
+    description: 'Opcional · si el certificado sigue a nombre del propietario anterior',
+    Icon: Handshake,
+    optional: true,
+    accent: 'from-amber-500 to-orange-500',
+  },
+  {
     type: 'pasaporte',
     label: 'Pasaporte',
     description: 'Alternativa a cédula (DDS)',
@@ -216,6 +236,7 @@ const DOC_DISPLAY_ORDER: DocType[] = [
   'cedula_beneficiario',
   'licencia',
   'certificado',
+  'compra_venta',
   'factura',
   'pasaporte',
   'rif',
@@ -253,6 +274,9 @@ function UploadDocCard({
   const inputRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
+  // Documento de compra-venta (iTop R-095526): varias fotos se juntan y se envían como un solo documento.
+  const multiPagina = config.type === 'compra_venta';
+  const [paginas, setPaginas] = useState<File[]>([]);
 
   const docState = useWizardStore((s) => s.documents[config.type]) || { status: config.optional ? 'idle' : 'idle', progress: 0 };
   const setDocState = useWizardStore((s) => s.setDocState);
@@ -367,9 +391,38 @@ function UploadDocCard({
     });
   }
 
-  async function handleFile(rawFile: File) {
+  /** Archivos elegidos, fotografiados o arrastrados. En el compra-venta las fotos se acumulan como páginas. */
+  function recibirArchivos(files: File[]) {
+    if (!files.length) return;
+    if (!multiPagina) {
+      handleFile(files[0]);
+      return;
+    }
+    const pdf = files.find((f) => f.type === 'application/pdf');
+    if (pdf) {
+      // Un PDF ya trae todas sus páginas.
+      setPaginas([]);
+      handleFile(pdf);
+      return;
+    }
+    const todas = [...paginas, ...files];
+    if (todas.length > MAX_PAGINAS_COMPRA_VENTA) {
+      toast.warning('Demasiadas páginas', `Se tomarán las primeras ${MAX_PAGINAS_COMPRA_VENTA}.`, 5000);
+    }
+    setPaginas(todas.slice(0, MAX_PAGINAS_COMPRA_VENTA));
+  }
+
+  function analizarPaginas() {
+    if (!paginas.length) return;
+    const lote = paginas;
+    setPaginas([]);
+    handleFile(lote);
+  }
+
+  async function handleFile(raw: File | File[]) {
     setDocState(config.type, { status: 'uploading', progress: 0, error: undefined });
-    const file = await prepareFile(rawFile);
+    const preparados = await Promise.all((Array.isArray(raw) ? raw : [raw]).map((f) => prepareFile(f)));
+    const file = preparados.length === 1 ? preparados[0] : preparados;
 
     try {
       const wiz = useWizardStore.getState();
@@ -464,6 +517,13 @@ function UploadDocCard({
         }
       }
 
+      if (config.type === 'compra_venta' && !compradorDesdeCompraVenta(result.ocr)) {
+        const msg = 'No se detectó la cédula o RIF del comprador. Sube el documento completo y legible.';
+        toast.error(`No pudimos leer "${config.label}"`, msg, 7000);
+        setDocState(config.type, { status: 'error', progress: 0, error: msg });
+        return;
+      }
+
       if (config.type === 'factura') {
         const nfactura = normalizeNfactura(result.ocr?.nfactura);
         const xcodigo = useWizardStore.getState().tarjeta?.xcodigoUnico;
@@ -488,6 +548,27 @@ function UploadDocCard({
         ocr: result.ocr,
         hash: result.hash,
       });
+
+      if (config.type === 'compra_venta' || config.type === 'certificado') {
+        const docs = useWizardStore.getState().documents;
+        const avisos = config.type === 'compra_venta'
+          ? cruzarCompraVentaConCertificado(docs.certificado?.ocr, result.ocr)
+          : cruzarCompraVentaConCertificado(result.ocr, docs.compra_venta?.ocr);
+        if (avisos.length) {
+          // Solo aviso: la emisión sigue normal (iTop R-095526).
+          toast.warning(
+            'Los datos del vehículo no coinciden',
+            `${textoAvisosCruce(avisos)}. Revísalos; puedes continuar.`,
+            10000,
+          );
+        } else if (config.type === 'compra_venta') {
+          toast.success('Documento de compra-venta leído', 'El comprador se propone como asegurado.', 4000);
+        }
+        if (config.type === 'compra_venta') {
+          // Recalcula tomador y asegurado con el comprador.
+          useWizardStore.getState().setOcrDone(false);
+        }
+      }
 
       if (isCedulaOcrSlot(config.type) && result.ocr && typeof result.ocr === 'object') {
         const rawId = sanitizeOcrString(result.ocr.identificacion || result.ocr.rif);
@@ -556,7 +637,9 @@ function UploadDocCard({
 
         const tomadorFromCert = extractTomadorFromCertificado(result.ocr);
         const cedulaId = useWizardStore.getState().documents.cedula?.ocr?.identificacion;
-        if (tomadorFromCert?.identificacion && !cedulaId) {
+        // Con compra-venta el certificado es de quien vende: no se toma como tomador.
+        const hayComprador = !!compradorDesdeCompraVenta(useWizardStore.getState().documents.compra_venta?.ocr);
+        if (tomadorFromCert?.identificacion && !cedulaId && !hayComprador) {
           setTomador(tomadorFromCert);
         }
       }
@@ -598,14 +681,14 @@ function UploadDocCard({
   function handleDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file) handleFile(file);
+    recibirArchivos(Array.from(e.dataTransfer.files ?? []));
   }
 
   const openCamera = () => cameraRef.current?.click();
   const openGallery = () => inputRef.current?.click();
 
   function resetDoc() {
+    setPaginas([]);
     setDocState(config.type, { status: 'idle', progress: 0, file: undefined, ocr: undefined });
     useWizardStore.getState().setOcrDone(false);
     if (config.type === 'certificado') setCarnetBinacionalMode(false);
@@ -641,7 +724,7 @@ function UploadDocCard({
         <div className={`absolute -top-12 -right-12 w-24 h-24 rounded-full bg-gradient-to-br ${config.accent} opacity-[0.08] blur-2xl pointer-events-none`} />
       )}
 
-      <HiddenFileInputs inputRef={inputRef} cameraRef={cameraRef} onPick={handleFile} />
+      <HiddenFileInputs inputRef={inputRef} cameraRef={cameraRef} onPick={recibirArchivos} multiple={multiPagina} />
 
       <div className={`flex items-center justify-between ${dense ? 'p-3 pb-0' : 'p-4 pb-0'} relative`}>
         <div
@@ -688,6 +771,44 @@ function UploadDocCard({
           <div className="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-indigo-500 to-transparent shadow-[0_0_12px_rgba(15,26,90,0.6)] pointer-events-none"
             style={{ animation: 'fillTrack 1.4s ease-in-out infinite alternate' }}
           />
+        )}
+
+        {multiPagina && paginas.length > 0 && (currentStatus === 'idle' || currentStatus === 'error') && (
+          <div className="absolute inset-0 z-10 bg-slate-50 flex flex-col items-center justify-center gap-2 p-3 text-center" onClick={(e) => e.stopPropagation()}>
+            <p className="text-xs font-bold text-slate-800">
+              {paginas.length} {paginas.length === 1 ? 'página lista' : 'páginas listas'}
+            </p>
+            <p className="text-[0.65rem] text-slate-500 leading-snug">Agrega todas las páginas del documento y luego analízalo.</p>
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {paginas.length < MAX_PAGINAS_COMPRA_VENTA && (
+                <button
+                  data-upload-btn
+                  type="button"
+                  onClick={() => (window.matchMedia('(hover: none)').matches ? cameraRef : inputRef).current?.click()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-800 text-[0.7rem] font-bold"
+                >
+                  <Plus size={12} /> Agregar página
+                </button>
+              )}
+              <button
+                data-upload-btn
+                type="button"
+                onClick={analizarPaginas}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[0.7rem] font-bold"
+              >
+                <ScanLine size={12} /> Analizar documento
+              </button>
+              <button
+                data-upload-btn
+                type="button"
+                onClick={() => setPaginas([])}
+                aria-label="Quitar páginas"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-[0.7rem] font-bold"
+              >
+                <X size={12} /> Quitar
+              </button>
+            </div>
+          </div>
         )}
 
         {currentStatus === 'idle' && (
@@ -764,7 +885,7 @@ function UploadDocCard({
         )}
       </div>
 
-      {(currentStatus === 'idle' || currentStatus === 'error') && (
+      {(currentStatus === 'idle' || currentStatus === 'error') && !(multiPagina && paginas.length > 0) && (
         <MobileUploadActions
           variant={currentStatus === 'error' ? 'error' : 'idle'}
           onCamera={openCamera}
@@ -830,7 +951,7 @@ export function OcrStep() {
   const {
     documents, ocrDone, setOcrDone, setTomador, setVehicle, tomador,
     builderProduct, carnetBinacionalMode, diligencia, setDiligencia,
-    titularFromCarnet, asegurado, hasDriver, conductor, tarjeta,
+    titularFromCarnet, asegurado, hasDriver, conductor, tarjeta, sameInsured,
   } = useWizardStore();
   const catalogs = useCatalogs();
   const [preview, setPreview] = useState<{ file: DocumentFile; title: string } | null>(null);
@@ -886,8 +1007,10 @@ export function OcrStep() {
   const binacionalDocs = adjustDocsForBinacionalCarnet(
     requiredDocs, optionalDocs, documents, hasVehicle, carnetBinacionalMode,
   );
-  const { requiredDocs: effectiveRequired, optionalDocs: effectiveOptional } =
+  const { requiredDocs: effectiveRequired, optionalDocs: optionalConFactura } =
     appendFacturaIfNeeded(binacionalDocs.requiredDocs, binacionalDocs.optionalDocs, tarjeta);
+  // iTop R-095526: vehículo usado con el certificado a nombre de quien vende → documento de compra-venta opcional.
+  const effectiveOptional = agregarCompraVentaOpcional(effectiveRequired, optionalConFactura, hasVehicle);
 
   useEffect(() => {
     if (product.id !== 'rcv') return;
@@ -958,9 +1081,14 @@ export function OcrStep() {
       // El vehículo sólo aplica a productos con vehículo (RCV). Funerario no
       // lleva certificado de vehículo.
       const cert = hasVehicle ? documents.certificado.ocr : undefined;
+      const compraVenta = hasVehicle ? documents.compra_venta?.ocr : undefined;
       if (cert) {
         if (!cedula?.identificacion && !cedula?.nombre) {
-          const tomadorFromCert = extractTomadorFromCertificado(cert);
+          // Sin cédula: el tomador propuesto es el comprador (compra-venta) o, si no hay, el dueño del certificado.
+          const comprador = compradorDesdeCompraVenta(compraVenta);
+          const tomadorFromCert = comprador
+            ? { ...comprador, nombre: comprador.nombre ?? '', apellido: comprador.apellido ?? '', identificacion: comprador.identificacion ?? '' }
+            : extractTomadorFromCertificado(cert);
           if (tomadorFromCert?.identificacion) setTomador(tomadorFromCert);
         }
         setVehicle({
@@ -980,7 +1108,7 @@ export function OcrStep() {
 
       if (hasVehicle) {
         // ── Titular carnet + conductor habitual (licencia ≠ cédula y ≠ carnet) ──
-        const personRoles = resolveOcrPersonRoles(cedula, cert, documents.licencia?.ocr);
+        const personRoles = resolveOcrPersonRoles(cedula, cert, documents.licencia?.ocr, compraVenta);
         useWizardStore.getState().setSameInsured(personRoles.sameInsured);
         useWizardStore.getState().setTitularFromCarnet(personRoles.titularFromCarnet);
         if (personRoles.asegurado) {
@@ -1001,6 +1129,7 @@ export function OcrStep() {
     documents.cedula.ocr,
     documents.certificado.ocr,
     documents.licencia.ocr,
+    documents.compra_venta?.ocr,
     catalogs.sexos,
     catalogs.estadosCivil,
     setTomador,
@@ -1119,8 +1248,18 @@ export function OcrStep() {
       {/* OCR success banner */}
       {allRequiredDone && (() => {
         // ── Datos tomador (cédula/licencia/RIF) ─────────────────────────────
+        // Compra-venta (iTop R-095526): el comprador es el titular propuesto, no el dueño del certificado.
+        const comprador = hasVehicle ? compradorDesdeCompraVenta(documents.compra_venta?.ocr) : null;
+        const titularPorCompraVenta = !!comprador && sameInsured === false
+          && mismaIdentificacionComprador(asegurado.identificacion, comprador.identificacion);
+        const duenoCertificado = hasVehicle ? extractTomadorFromCertificado(documents.certificado?.ocr) : null;
+        const certificadoDeOtro = !!comprador && !!duenoCertificado?.identificacion
+          && !mismaIdentificacionComprador(duenoCertificado.identificacion, comprador.identificacion);
+        const avisosCruce = hasVehicle
+          ? cruzarCompraVentaConCertificado(documents.certificado?.ocr, documents.compra_venta?.ocr)
+          : [];
         const fromCert = hasVehicle
-          ? extractTomadorFromCertificado(documents.certificado?.ocr)
+          ? (comprador ?? extractTomadorFromCertificado(documents.certificado?.ocr))
           : null;
         const rawId = documents.cedula.ocr?.identificacion || documents.cedula.ocr?.rif || tomador.identificacion || fromCert?.identificacion;
         const identificacion = normalizeIdentificacionDoc(rawId, documents.cedula.ocr?.tipoDoc || tomador.tipoDoc);
@@ -1144,11 +1283,14 @@ export function OcrStep() {
         const docConductor = conductor.identificacion
           ? formatDocumentoLabel(conductor.identificacion, conductor.tipoDoc ?? 'V')
           : '';
-        const multiPersonas = titularFromCarnet || hasDriver;
-        const personasCount = 1 + (titularFromCarnet ? 1 : 0) + (hasDriver ? 1 : 0);
-        const bannerHint = titularFromCarnet && hasDriver
+        const segundoTitular = titularFromCarnet || titularPorCompraVenta;
+        const multiPersonas = segundoTitular || hasDriver;
+        const personasCount = 1 + (segundoTitular ? 1 : 0) + (hasDriver ? 1 : 0);
+        const bannerHint = titularPorCompraVenta
+          ? 'Según el documento de compra-venta, el vehículo es de otra persona (el comprador). Se separan tomador y titular.'
+          : segundoTitular && hasDriver
           ? 'Cédula/RIF, carnet y licencia son de personas distintas. Se separan tomador, titular y conductor habitual.'
-          : titularFromCarnet
+          : segundoTitular
             ? 'El carnet del vehículo pertenece a una persona distinta. Se separan tomador y titular.'
             : hasDriver
               ? 'La licencia pertenece a otra persona. Se precargará como conductor habitual en el paso del vehículo.'
@@ -1204,7 +1346,7 @@ export function OcrStep() {
               </div>
 
               {multiPersonas ? (
-                <div className={`grid grid-cols-1 gap-3 ${hasDriver && titularFromCarnet ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                <div className={`grid grid-cols-1 gap-3 ${hasDriver && segundoTitular ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}`}>
                   <div className="rounded-xl bg-white/10 border border-white/20 p-3">
                     <p className="text-[0.65rem] font-black uppercase tracking-widest text-indigo-200 mb-2.5 flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-indigo-300 inline-block" />
@@ -1214,14 +1356,14 @@ export function OcrStep() {
                       <Chip label={isPJ ? "Razón Social" : "Nombre"} value={nombre} />
                       {!isPJ && <Chip label="Apellido" value={apellido} />}
                       <Chip label="Documento" value={documento} />
-                      {hasVehicle && !titularFromCarnet && !hasDriver && <Chip label="Placa" value={placa} />}
+                      {hasVehicle && !segundoTitular && !hasDriver && <Chip label="Placa" value={placa} />}
                     </div>
                   </div>
-                  {titularFromCarnet && (
+                  {segundoTitular && (
                     <div className="rounded-xl bg-amber-400/15 border border-amber-300/25 p-3">
                       <p className="text-[0.65rem] font-black uppercase tracking-widest text-amber-200 mb-2.5 flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-300 inline-block" />
-                        Titular · Propietario del carnet
+                        {titularPorCompraVenta ? 'Titular · Comprador (compra-venta)' : 'Titular · Propietario del carnet'}
                       </p>
                       <div className="grid grid-cols-2 gap-2">
                         <Chip label="Nombre" value={asegurado.nombre || '—'} color="amber" />
@@ -1256,6 +1398,17 @@ export function OcrStep() {
                     ? <Chip label="Placa" value={placa} />
                     : <Chip label="Fecha nac." value={documents.cedula.ocr?.fechaNacimiento} />}
                 </div>
+              )}
+
+              {certificadoDeOtro && !titularPorCompraVenta && (
+                <p className="mt-3 text-[0.72rem] text-indigo-100 leading-relaxed">
+                  El certificado sigue a nombre del propietario anterior; el documento de compra-venta confirma al comprador.
+                </p>
+              )}
+              {avisosCruce.length > 0 && (
+                <p className="mt-3 rounded-xl bg-amber-400/20 border border-amber-300/30 px-3 py-2 text-[0.72rem] font-semibold text-amber-50 leading-relaxed">
+                  Revisa los datos del vehículo: {textoAvisosCruce(avisosCruce)}. Puedes continuar.
+                </p>
               )}
             </div>
           </div>

@@ -152,6 +152,8 @@ export default function App() {
       state.documents.cedula?.ocr,
       state.documents.certificado?.ocr,
       state.documents.licencia?.ocr,
+      // iTop R-095526: con compra-venta el asegurado es el comprador, no el dueño del certificado.
+      state.documents.compra_venta?.ocr,
     );
     if (roles.hasDriver && roles.conductor) {
       state.setHasDriver(true);
