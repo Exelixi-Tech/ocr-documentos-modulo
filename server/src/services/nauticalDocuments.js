@@ -8,7 +8,7 @@ const fieldNames = [
   'nombreEmbarcacion', 'matricula', 'tipoEmbarcacion', 'uso', 'marca', 'modelo', 'ano',
   'serial', 'motores', 'arqueoBruto', 'arqueoNeto', 'puertoBase', 'nacionalidad',
   'fechaAdquisicion', 'areaNavegacion', 'fechaVencimiento', 'propietario',
-  'identificacionPropietario', 'tipoDocPropietario', 'domicilioPropietario',
+  'identificacionPropietario', 'tipoDocPropietario', 'domicilioPropietario', 'materialCasco',
 ];
 
 function clean(value) {

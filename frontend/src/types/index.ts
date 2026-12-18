@@ -11,7 +11,12 @@ export type DocType =
   | 'compra_venta'
   | 'embarcacion'
   | 'renave'
-  | 'navegabilidad';
+  | 'navegabilidad'
+  | 'acta_constitutiva'
+  | 'cedula_rep_legal'
+  | 'recibo_servicio'
+  | 'referencia_bancaria'
+  | 'declaracion_islr';
 
 export type { DiligenciaState, TipoDiligencia } from '../lib/diligencia';
 
@@ -43,6 +48,7 @@ export interface NauticalOcrFields {
   fechaAdquisicion?: string | null;
   areaNavegacion?: string | null;
   domicilioPropietario?: string | null;
+  materialCasco?: string | null;
 }
 
 export interface OcrResult extends NauticalOcrFields {
