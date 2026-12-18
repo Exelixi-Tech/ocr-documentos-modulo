@@ -93,6 +93,11 @@ export function buildOcrHandoff(
     'embarcacion',
     'renave',
     'navegabilidad',
+    'acta_constitutiva',
+    'cedula_rep_legal',
+    'recibo_servicio',
+    'referencia_bancaria',
+    'declaracion_islr',
   ];
   const documentHashes: Partial<Record<DocType, string>> = {};
 

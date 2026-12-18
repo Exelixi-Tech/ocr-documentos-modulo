@@ -58,7 +58,22 @@ test('vigencia de navegabilidad y reglas de los documentos existentes', () => {
   }
   assert.equal(hasMinimumNauticalFields('navegabilidad', { fechaVencimiento: '31/02/2025' }), false);
   assert.equal(hasMinimumNauticalFields('cedula', { matricula: 'ARSK-CA-0145' }), false);
-  assert.deepEqual(VALID_DOC_TYPES, ['cedula', 'licencia', 'certificado', 'rif', 'pasaporte', 'factura', 'embarcacion', 'renave', 'navegabilidad']);
+  assert.deepEqual(VALID_DOC_TYPES, [
+    'cedula',
+    'licencia',
+    'certificado',
+    'rif',
+    'pasaporte',
+    'factura',
+    'cedula_rep_legal',
+    'embarcacion',
+    'renave',
+    'navegabilidad',
+    'acta_constitutiva',
+    'recibo_servicio',
+    'referencia_bancaria',
+    'declaracion_islr',
+  ]);
   assert.equal(validateDocument({ size: 1, mimetype: 'application/pdf' }).valid, false);
   assert.equal(validateDocument({ size: 2048, mimetype: 'text/plain' }).valid, false);
   assert.equal(validateDocument({ size: 2048, mimetype: 'application/pdf' }).valid, true);
@@ -234,4 +249,90 @@ test('upload conserva hash y titular explícito, y usa _inbox si solo hay propie
     const saved = path.join(root, body.file.url.replace('/files/', ''));
     assert.deepEqual(await fs.readFile(saved), bytes);
   }
+});
+
+test('normaliza materialCasco en normalizeNauticalFields', () => {
+  for (const valid of ['Fibra de Vidrio', '  Aluminio  ', 'Acero', 'Madera']) {
+    const fields = normalizeNauticalFields({ materialCasco: valid });
+    assert.equal(fields.materialCasco, valid.trim());
+  }
+  for (const empty of [undefined, null, '', '  ', 'N/A', 'NULL', 'n/d', '--']) {
+    const fields = normalizeNauticalFields({ materialCasco: empty });
+    assert.equal(fields.materialCasco, null);
+  }
+});
+
+test('runOcr para documentos de soporte devuelve provider none y fields vacíos sin llamar a Gemini', async t => {
+  const previous = process.env.OCR_PROVIDER;
+  process.env.OCR_PROVIDER = 'gemini';
+  t.after(() => {
+    if (previous === undefined) delete process.env.OCR_PROVIDER;
+    else process.env.OCR_PROVIDER = previous;
+  });
+  for (const docType of ['acta_constitutiva', 'recibo_servicio', 'referencia_bancaria', 'declaracion_islr']) {
+    const result = await runOcr({}, docType);
+    assert.deepEqual(result, { provider: 'none', fields: {} });
+  }
+});
+
+test('docTypeMatchesSlot para cedula_rep_legal acepta cédula y rechaza RIF', () => {
+  assert.ok(docTypeMatchesSlot('cedula_rep_legal', 'cedula', { identificacion: '18456329', nombre: 'Maria' }));
+  assert.ok(docTypeMatchesSlot('cedula_rep_legal', 'pasaporte', { identificacion: 'EM2849387', nombre: 'Maria' }));
+  assert.ok(docTypeMatchesSlot('cedula_rep_legal', 'desconocido', { identificacion: '18456329', nombre: 'Maria' }));
+  assert.equal(docTypeMatchesSlot('cedula_rep_legal', 'rif', { rif: 'J-40123456-7', razonSocial: 'EMPRESA' }, true), false);
+  assert.equal(docTypeMatchesSlot('cedula_rep_legal', 'rif', { rif: 'V-18456329-0', nombre: 'Maria' }, false), false);
+  assert.equal(docTypeMatchesSlot('cedula_rep_legal', 'desconocido', { identificacion: '401234567', tipoDoc: 'J', razonSocial: 'EMPRESA' }, true), false);
+});
+
+test('upload guarda documentos de soporte y cedula_rep_legal respeta cedulaTitular primero', async t => {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const os = require('node:os');
+  const express = require('express');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ocr-soporte-'));
+  const previous = { EXPEDIENTES_ROOT: process.env.EXPEDIENTES_ROOT, OCR_PROVIDER: process.env.OCR_PROVIDER };
+  process.env.EXPEDIENTES_ROOT = root;
+  process.env.OCR_PROVIDER = 'mock';
+  t.after(async () => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const app = express();
+  app.use(require('../src/routes/ocr'));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const bytes = Buffer.from('%PDF-1.4' + ' '.repeat(2048) + '%%EOF');
+
+  for (const docType of ['acta_constitutiva', 'recibo_servicio', 'referencia_bancaria', 'declaracion_islr']) {
+    const data = new FormData();
+    data.append('file', new Blob([bytes], { type: 'application/pdf' }), `${docType}.pdf`);
+    data.append('docType', docType);
+    data.append('cedulaTitular', 'J-40123456-7');
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/documents/upload', {
+      method: 'POST', body: data,
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ocrProvider, 'none');
+    assert.deepEqual(body.ocr, {});
+    assert.ok(body.file.url.includes('/401234567/'));
+  }
+
+  const repData = new FormData();
+  repData.append('file', new Blob([bytes], { type: 'application/pdf' }), 'rep.pdf');
+  repData.append('docType', 'cedula_rep_legal');
+  repData.append('cedulaTitular', '401234567');
+  const repRes = await fetch('http://127.0.0.1:' + server.address().port + '/documents/upload', {
+    method: 'POST', body: repData,
+  });
+  assert.equal(repRes.status, 200);
+  const repBody = await repRes.json();
+  assert.equal(repBody.ocr.identificacion, '18456329');
+  assert.ok(repBody.file.url.includes('/401234567/'));
+  assert.equal(repBody.file.url.includes('/18456329/'), false);
 });

@@ -1,4 +1,4 @@
-import { EMBARCACIONES_REQUIRED_DOCS, EMBARCACIONES_OPTIONAL_DOCS, isEmbarcacionesSession } from '../../lib/embarcaciones';
+import { getEmbarcacionesStep1Docs, isEmbarcacionesSession } from '../../lib/embarcaciones';
 import { useEffect, useRef, useState } from 'react';
 import {
   Upload, CheckCircle2, AlertCircle, RotateCcw, Eye,
@@ -208,6 +208,20 @@ const DOCS: DocConfig[] = [
     accent: 'from-blue-500 to-indigo-500',
   },
   {
+    type: 'acta_constitutiva',
+    label: 'Acta Constitutiva y Estatutos',
+    description: 'Con sus modificaciones · PDF o imagen',
+    Icon: FileText,
+    accent: 'from-indigo-500 to-blue-500',
+  },
+  {
+    type: 'cedula_rep_legal',
+    label: 'C.I. del Representante Legal',
+    description: 'Cédula vigente del representante',
+    Icon: IdCard,
+    accent: 'from-violet-500 to-indigo-500',
+  },
+  {
     type: 'pasaporte',
     label: 'Pasaporte',
     description: 'Alternativa a cédula (DDS)',
@@ -235,6 +249,8 @@ const DOCS: DocConfig[] = [
 /** Orden visual: obligatorios del vehículo primero, factura tarjeta, opcionales al final. */
 const DOC_DISPLAY_ORDER: DocType[] = [
   'cedula',
+  'acta_constitutiva',
+  'cedula_rep_legal',
   'embarcacion',
   'renave',
   'navegabilidad',
@@ -247,8 +263,18 @@ const DOC_DISPLAY_ORDER: DocType[] = [
   'rif',
 ];
 
-function sortDocConfigs(docs: DocConfig[]): DocConfig[] {
-  const order = new Map(DOC_DISPLAY_ORDER.map((type, index) => [type, index]));
+const EMBARCACIONES_DOC_ORDER: DocType[] = [
+  'cedula',
+  'rif',
+  'acta_constitutiva',
+  'cedula_rep_legal',
+  'embarcacion',
+  'renave',
+  'navegabilidad',
+];
+
+function sortDocConfigs(docs: DocConfig[], orderList: DocType[] = DOC_DISPLAY_ORDER): DocConfig[] {
+  const order = new Map(orderList.map((type, index) => [type, index]));
   return [...docs].sort(
     (a, b) => (order.get(a.type) ?? 99) - (order.get(b.type) ?? 99),
   );
@@ -402,7 +428,7 @@ function UploadDocCard({
       const cedulaTitular = String(
         wiz.tomador?.identificacion
         || wiz.documents.cedula?.ocr?.identificacion
-        || (['embarcacion', 'renave', 'navegabilidad'].includes(config.type) && wiz.documents.cedula?.ocr?.rif)
+        || (['embarcacion', 'renave', 'navegabilidad', 'acta_constitutiva', 'cedula_rep_legal', 'recibo_servicio', 'referencia_bancaria', 'declaracion_islr'].includes(config.type) && wiz.documents.cedula?.ocr?.rif)
         || wiz.documents.cedula_titular?.ocr?.identificacion
         || '',
       ).replace(/\D/g, '');
@@ -414,7 +440,7 @@ function UploadDocCard({
         tarjetaCplan: tarjeta?.cplan,
         tarjetaCproducto: tarjeta?.cproducto,
         tarjetaNombreProducto: tarjeta?.nombreProducto,
-        aceptaRif: aceptaRifEnCedula(),
+        aceptaRif: config.type === 'cedula_rep_legal' ? false : aceptaRifEnCedula(),
         rifSoloNatural: rifSoloNaturalEnSlot(config.type),
       });
 
@@ -437,8 +463,11 @@ function UploadDocCard({
       }
 
       // Validar si la cédula/RIF devolvió datos nulos o vacíos
-      if (isCedulaOcrSlot(config.type) || config.type === 'rif') {
-        const check = validateCedulaOcr(result.ocr as Record<string, unknown> | undefined);
+      if (isCedulaOcrSlot(config.type) || config.type === 'rif' || config.type === 'cedula_rep_legal') {
+        const check = validateCedulaOcr(
+          result.ocr as Record<string, unknown> | undefined,
+          config.type === 'cedula_rep_legal' ? { minDigits: 6, allowJuridica: false } : undefined,
+        );
         if (!check.valid) {
           toast.error(
             `No pudimos leer los datos de "${config.label}"`,
@@ -533,8 +562,12 @@ function UploadDocCard({
         hash: result.hash,
       });
 
-      if (isCedulaOcrSlot(config.type) && result.ocr && typeof result.ocr === 'object') {
-        const rawId = sanitizeOcrString(result.ocr.identificacion || result.ocr.rif);
+      if ((isCedulaOcrSlot(config.type) || config.type === 'cedula_rep_legal') && result.ocr && typeof result.ocr === 'object') {
+        const rawId = sanitizeOcrString(
+          config.type === 'cedula_rep_legal'
+            ? result.ocr.identificacion
+            : (result.ocr.identificacion || result.ocr.rif),
+        );
         const digits = normalizeIdentificacionDoc(rawId, sanitizeOcrString(result.ocr.tipoDoc));
         const rawTipo = sanitizeOcrString(result.ocr.tipoDoc);
         const tipoDoc =
@@ -909,8 +942,7 @@ export function OcrStep() {
   }
 
   if (embarcaciones) {
-    requiredDocs = EMBARCACIONES_REQUIRED_DOCS;
-    optionalDocs = EMBARCACIONES_OPTIONAL_DOCS;
+    ({ required: requiredDocs, optional: optionalDocs } = getEmbarcacionesStep1Docs(documents.cedula));
   } else if (product.id === 'funerario' && !builderProduct) {
     // Viajero: un solo asegurado; obligatoria solo la cédula del tomador (titular opcional, sin beneficiario).
     requiredDocs = isViajeroPersonas() ? ['cedula'] : ['cedula', 'cedula_titular'];
@@ -957,12 +989,16 @@ export function OcrStep() {
   const visibleDocs = sortDocConfigs(
     DOCS.filter(
       (d) => (effectiveRequired.includes(d.type) || effectiveOptional.includes(d.type))
-        && !(rifEnCedula && d.type === 'rif'),
+        && !(rifEnCedula && d.type === 'rif' && !effectiveRequired.includes('rif')),
     ).map((d) => ({
       ...d,
       ...(rifEnCedula && isCedulaOcrSlot(d.type) ? { label: labelConRif(d.label) } : {}),
+      ...(embarcaciones && d.type === 'rif' && effectiveRequired.includes('rif')
+        ? { description: 'RIF vigente del tomador' }
+        : {}),
       optional: effectiveOptional.includes(d.type),
     })),
+    embarcaciones ? EMBARCACIONES_DOC_ORDER : DOC_DISPLAY_ORDER,
   );
   const docGridClass = resolveOcrDocGridClass(visibleDocs.length);
   const cardDense = visibleDocs.length >= 4;

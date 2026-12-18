@@ -1216,6 +1216,7 @@ const nauticalPrompt =
   'Si no coincide o no es legible, deja todos los demás campos en null. ' +
   'NUNCA inventes datos para forzar el tipo solicitado. ' +
   'Lee nombre actual y matrícula del buque, tipo y servicio (uso), constructor o marca del casco, modelo, año de construcción, ' +
+  'materialCasco (Material de construcción del casco: Fibra de Vidrio, Aluminio, Acero, Madera, etc., o null si no figura), ' +
   'serial del casco u OMI, y resume cantidad, marca, modelo, potencia y seriales de motores. ' +
   'Transcribe arqueos conservando separadores impresos, puerto de registro, bandera y zona de navegación. ' +
   'Convierte las fechas a YYYY-MM-DD: fecha de registro o adquisición en fechaAdquisicion y válido hasta en fechaVencimiento. ' +

@@ -1,4 +1,4 @@
-import { EMBARCACIONES_REQUIRED_DOCS, EMBARCACIONES_OPTIONAL_DOCS, isEmbarcacionesSession } from './lib/embarcaciones';
+import { getEmbarcacionesStep1Docs, isEmbarcacionesSession } from './lib/embarcaciones';
 import { useWizardStore } from './store/wizardStore';
 import { TopStepper } from './components/TopStepper';
 import { TopProgressBar } from './components/TopProgressBar';
@@ -46,6 +46,11 @@ const DOC_LABELS: Record<string, string> = {
   embarcacion: 'Documento de Embarcación',
   renave: 'RENAVE / Documento de Propiedad',
   navegabilidad: 'Certificado de Navegabilidad',
+  acta_constitutiva: 'Acta Constitutiva y Estatutos',
+  cedula_rep_legal: 'C.I. del Representante Legal',
+  recibo_servicio: 'Recibo de Servicio Público',
+  referencia_bancaria: 'Referencia Bancaria Vigente',
+  declaracion_islr: 'Última Declaración de ISLR',
   cedula: 'cédula del tomador',
   cedula_titular: 'cédula del titular',
   cedula_beneficiario: 'cédula del beneficiario',
@@ -186,7 +191,10 @@ export default function App() {
   }
 
   function resolveEffectiveOcrDocs(): { requiredDocs: DocType[]; optionalDocs: DocType[] } {
-    if (embarcaciones) return { requiredDocs: EMBARCACIONES_REQUIRED_DOCS, optionalDocs: EMBARCACIONES_OPTIONAL_DOCS };
+    if (embarcaciones) {
+      const step1 = getEmbarcacionesStep1Docs(documents.cedula);
+      return { requiredDocs: step1.required, optionalDocs: step1.optional };
+    }
     const hasVehicle = builderProduct
       ? branchHasVehicle(builderProduct.branch)
       : product.hasVehicle;
