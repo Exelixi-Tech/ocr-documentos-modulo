@@ -11,11 +11,33 @@
 
 const { labels: nauticalLabels, normalizeNauticalFields, hasMinimumNauticalFields } = require('./nauticalDocuments');
 const compraVenta = require('./compraVentaDocument');
-const VALID_DOC_TYPES = ['cedula', 'licencia', 'certificado', 'certificado_medico', 'rif', 'pasaporte', 'factura', 'soporte', 'compra_venta', ...Object.keys(nauticalLabels)];
+const SUPPORT_DOC_LABELS = {
+  acta_constitutiva: 'Acta Constitutiva y Estatutos Sociales',
+  recibo_servicio: 'Recibo de Servicio Público',
+  referencia_bancaria: 'Referencia Bancaria Vigente',
+  declaracion_islr: 'Última Declaración de ISLR',
+};
+
+const VALID_DOC_TYPES = [
+  'cedula',
+  'licencia',
+  'certificado',
+  'certificado_medico',
+  'rif',
+  'pasaporte',
+  'factura',
+  'soporte',
+  'compra_venta',
+  'cedula_rep_legal',
+  ...Object.keys(nauticalLabels),
+  ...Object.keys(SUPPORT_DOC_LABELS),
+];
 
 const DOC_TYPE_LABELS = {
   ...nauticalLabels,
+  ...SUPPORT_DOC_LABELS,
   cedula: 'Cedula de Identidad',
+  cedula_rep_legal: 'Cédula de Identidad del Representante Legal',
   licencia: 'Licencia de Conducir',
   certificado: 'Carnet de circulación o título de propiedad',
   certificado_medico: 'Certificado Medico Vial',
@@ -36,21 +58,28 @@ function docTypeMatchesSlot(expected, detected, fields, aceptaRif = false) {
     if (detected && detected !== expected && detected !== 'desconocido') return false;
     return hasMinimumNauticalFields(expected, fields);
   }
-  if (!detected || detected === expected) return true;
+  const isRepLegal = expected === 'cedula_rep_legal';
+  const slot = isRepLegal ? 'cedula' : expected;
+  const allowRif = isRepLegal ? false : aceptaRif;
+  if (!detected || detected === expected || detected === slot) return true;
   // Cédula o RIF en el mismo slot solo en productos que lo aceptan (patrimoniales).
-  if (aceptaRif && expected === 'cedula' && detected === 'rif') return true;
+  if (allowRif && slot === 'cedula' && detected === 'rif') return true;
   // Pasaporte en el slot de cédula (personas y RCV): el MRZ da número, nombres, sexo y nacimiento.
-  if (expected === 'cedula' && detected === 'pasaporte') return true;
+  if (slot === 'cedula' && detected === 'pasaporte') return true;
   if (detected !== 'desconocido') return false;
   if (!fields || typeof fields !== 'object') return false;
 
-  if (expected === 'cedula') {
-    const digits = String(fields.identificacion ?? fields.rif ?? '').replace(/\D/g, '');
-    const hasName = Boolean(fields.nombre || fields.apellido || fields.razonSocial);
+  if (slot === 'cedula') {
+    if (isRepLegal && ['J', 'G', 'C'].includes(String(fields.tipoDoc || '').toUpperCase())) return false;
+    const rawId = isRepLegal ? (fields.identificacion ?? '') : (fields.identificacion ?? fields.rif ?? '');
+    const digits = String(rawId).replace(/\D/g, '');
+    const hasName = isRepLegal
+      ? Boolean(fields.nombre || fields.apellido)
+      : Boolean(fields.nombre || fields.apellido || fields.razonSocial);
     return digits.length >= 6 && hasName;
   }
 
-  if (expected === 'licencia') {
+  if (slot === 'licencia') {
     const num = String(fields.numeroLicencia ?? '').trim();
     return num.length >= 5;
   }
@@ -58,7 +87,7 @@ function docTypeMatchesSlot(expected, detected, fields, aceptaRif = false) {
   // Certificado de Origen del INTT (vehículo nuevo, aún sin certificado de circulación) u otro
   // documento vehicular que Gemini no clasificó: vale si trae la identidad del vehículo (placa o
   // serial de carrocería) y su marca o modelo; luego se compara igual que el certificado.
-  if (expected === 'certificado') {
+  if (slot === 'certificado') {
     const placa = String(fields.placa ?? '').replace(/[^0-9A-Za-z]/g, '');
     const serial = String(fields.serial ?? fields.serialCarroceria ?? '').replace(/[^0-9A-Za-z]/g, '');
     const hasVehiculo = Boolean(fields.marca || fields.modelo);
@@ -171,7 +200,7 @@ function simulateOcr(docType) {
       color: 'Plateado',
     },
   };
-  return mock[docType] || {};
+  return mock[docType === 'cedula_rep_legal' ? 'cedula' : docType] || {};
 }
 
 /**
@@ -192,15 +221,15 @@ function readTarjetaPlanFromRequest(tarjetaHints) {
 }
 
 async function runOcr(file, docType, tarjetaHints, opts = {}) {
-  const aceptaRif = opts.aceptaRif === true;
+  const isRepLegal = docType === 'cedula_rep_legal';
+  const aceptaRif = isRepLegal ? false : opts.aceptaRif === true;
   // rifSoloNatural: slot de titular/asegurado/beneficiario de personas → solo RIF V/E (persona natural).
   const rifSoloNatural = opts.rifSoloNatural === true;
   if (!VALID_DOC_TYPES.includes(docType)) {
     throw new Error(`Tipo de documento invalido: ${docType}`);
   }
-
   // Soporte: no hay extraccion ni validacion de tipo; el archivo queda guardado para revision humana.
-  if (docType === 'soporte') {
+  if (docType === 'soporte' || Object.hasOwn(SUPPORT_DOC_LABELS, docType)) {
     return { provider: 'none', fields: {} };
   }
 
@@ -209,7 +238,8 @@ async function runOcr(file, docType, tarjetaHints, opts = {}) {
   if (provider === 'gemini') {
     try {
       const gemini = require('./geminiProvider');
-      const result = await gemini.extract(file.path, file.mimetype, docType, {
+      const ocrDocType = isRepLegal ? 'cedula' : docType;
+      const result = await gemini.extract(file.path, file.mimetype, ocrDocType, {
         aceptaRif,
         ...(opts.lecturaPath ? { lecturaPath: opts.lecturaPath } : {}),
         // Solo el monitor de expedientes la manda (pro primero); emisión usa la cadena por defecto.
@@ -348,5 +378,6 @@ module.exports = {
   runOcr,
   VALID_DOC_TYPES,
   DOC_TYPE_LABELS,
+  SUPPORT_DOC_LABELS,
 };
 

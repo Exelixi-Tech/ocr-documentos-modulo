@@ -1,4 +1,5 @@
 import type { DocType, DocumentState } from '../types';
+import { EMBARCACIONES_SUPPORT_DOCS } from './embarcaciones';
 import { isCedulaOcrSlot } from './ocr-engine-doc';
 
 /** Comprueba si un valor es nulo o equivalente textual ("null", "N/A", etc.). */
@@ -70,7 +71,10 @@ export function formatDocumentoLabel(
  * Valida si los datos extraídos de una Cédula o RIF contienen los datos mínimos
  * requeridos (identificación y nombre/razón social) y no son valores nulos.
  */
-export function validateCedulaOcr(ocr?: Record<string, unknown> | null): {
+export function validateCedulaOcr(
+  ocr?: Record<string, unknown> | null,
+  opts?: { minDigits?: number; allowJuridica?: boolean },
+): {
   valid: boolean;
   hasId: boolean;
   hasName: boolean;
@@ -82,21 +86,33 @@ export function validateCedulaOcr(ocr?: Record<string, unknown> | null): {
     return { valid: false, hasId: false, hasName: false };
   }
 
-  const rawId = sanitizeOcrString(ocr.identificacion || ocr.rif || ocr.cedula);
-  const digits = normalizeIdentificacionDoc(rawId, sanitizeOcrString(ocr.tipoDoc));
+  const minDigits = opts?.minDigits ?? 4;
+  const allowJuridica = opts?.allowJuridica ?? true;
+  const rawTipo = sanitizeOcrString(ocr.tipoDoc);
+  const rawRif = sanitizeOcrString(ocr.rif);
+  const rawId = sanitizeOcrString(
+    allowJuridica ? (ocr.identificacion || ocr.rif || ocr.cedula) : (ocr.identificacion || ocr.cedula),
+  );
+  const inferred = inferTipoDocFromRaw(allowJuridica ? (rawRif || rawId) : (rawId || rawRif));
+  const tipoUpper = String(rawTipo || inferred || '').toUpperCase();
+  if (!allowJuridica && ['J', 'G', 'C'].includes(tipoUpper)) {
+    return { valid: false, hasId: false, hasName: false };
+  }
+
+  const digits = normalizeIdentificacionDoc(rawId, rawTipo);
   const nombre = sanitizeOcrString(ocr.nombre);
   const apellido = sanitizeOcrString(ocr.apellido);
   const razonSocial = sanitizeOcrString(ocr.razonSocial);
 
-  const hasId = Boolean(digits && digits.length >= 4);
-  const hasName = Boolean(nombre || apellido || razonSocial);
+  const hasId = Boolean(digits && digits.length >= minDigits);
+  const hasName = allowJuridica ? Boolean(nombre || apellido || razonSocial) : Boolean(nombre || apellido);
 
   return {
     valid: hasId && hasName,
     hasId,
     hasName,
     identificacion: digits || undefined,
-    nombre: nombre || razonSocial || undefined,
+    nombre: nombre || (allowJuridica ? razonSocial : undefined) || undefined,
     apellido: apellido || undefined,
   };
 }
@@ -120,11 +136,23 @@ export function isValidNauticalOcr(docType: DocType, ocr?: Record<string, unknow
  */
 export function isDocOcrDataValid(docType: DocType, docState?: DocumentState | null): boolean {
   if (!docState || docState.status !== 'done') return false;
+
+  if ((EMBARCACIONES_SUPPORT_DOCS as readonly string[]).includes(docType)) {
+    return Boolean(docState.file?.url);
+  }
+
   const ocr = docState.ocr;
   if (!ocr || typeof ocr !== 'object') return false;
 
   if (docType === 'embarcacion' || docType === 'renave' || docType === 'navegabilidad') {
     return isValidNauticalOcr(docType, ocr as Record<string, unknown>);
+  }
+
+  if (docType === 'cedula_rep_legal') {
+    return validateCedulaOcr(ocr as Record<string, unknown>, {
+      minDigits: 6,
+      allowJuridica: false,
+    }).valid;
   }
 
   if (isCedulaOcrSlot(docType) || docType === 'rif') {
