@@ -1,4 +1,4 @@
-import { isEmbarcacionesSession } from '../lib/embarcaciones';
+import { getEmbarcacionesStep1Docs, isEmbarcacionesSession } from '../lib/embarcaciones';
 import { useState } from 'react';
 import {
   ChevronLeft, ChevronRight, FileText, UserCog, ShieldCheck, CreditCard, Car, Users, Building2,
@@ -37,7 +37,9 @@ export function TopStepper() {
     ocrDone,
     documents,
     selectedPlan,
-    requiredDocTypes: getDefaultRequiredDocs(product.id, metadataCanal),
+    requiredDocTypes: product.id === 'patrimoniales' && isEmbarcacionesSession(metadataCanal)
+      ? getEmbarcacionesStep1Docs(documents.cedula).required
+      : getDefaultRequiredDocs(product.id, metadataCanal),
   };
 
   const STEPS = [

@@ -11,7 +11,12 @@ export type DocType =
   | 'renave'
   | 'navegabilidad'
   /** Documento de compra-venta del vehículo usado (iTop R-095526). */
-  | 'compra_venta';
+  | 'compra_venta'
+  | 'acta_constitutiva'
+  | 'cedula_rep_legal'
+  | 'recibo_servicio'
+  | 'referencia_bancaria'
+  | 'declaracion_islr';
 
 export type { DiligenciaState, TipoDiligencia } from '../lib/diligencia';
 
@@ -45,6 +50,7 @@ export interface NauticalOcrFields {
   fechaAdquisicion?: string | null;
   areaNavegacion?: string | null;
   domicilioPropietario?: string | null;
+  materialCasco?: string | null;
 }
 
 export interface OcrResult extends NauticalOcrFields {
