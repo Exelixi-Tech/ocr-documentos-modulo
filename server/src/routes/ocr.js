@@ -154,6 +154,10 @@ async function unirPaginasEnPdf(files) {
  *                 type: string
  *                 enum: [cedula, licencia, certificado, certificado_medico, rif, pasaporte, factura, soporte, compra_venta, embarcacion, renave, navegabilidad]
  *                 description: Tipo de documento que se está subiendo
+ *               soloLeer:
+ *                 type: boolean
+ *                 default: false
+ *                 description: true o 1 devuelve solo los campos leídos; el archivo se borra y no se guarda en el expediente (pendiente/). Para precargar formularios sin emitir una póliza.
  *               rechazarCedulaVencida:
  *                 type: boolean
  *                 default: false
@@ -254,6 +258,8 @@ router.post('/documents/upload', upload.array('file', MAX_PAGINAS_COMPRA_VENTA),
     const aceptaRif = String(req.body?.aceptaRif ?? '') === '1';
     // rifSoloNatural=1: slot de persona natural (titular/beneficiario de personas): rechaza RIF J/G/C.
     const rifSoloNatural = String(req.body?.rifSoloNatural ?? '') === '1';
+    // soloLeer=1: solo se lee; el archivo se borra y no entra al expediente (ver más abajo).
+    const soloLeer = ['1', 'true'].includes(String(req.body?.soloLeer ?? ''));
     const rechazarCedulaVencida = ['1', 'true'].includes(req.body.rechazarCedulaVencida);
     const validarCertificadoMedico = ['1', 'true'].includes(req.body.validarCertificadoMedico);
     const tipoLectura = docType === 'certificado_medico' && !validarCertificadoMedico ? 'soporte' : docType;
@@ -314,6 +320,22 @@ router.post('/documents/upload', upload.array('file', MAX_PAGINAS_COMPRA_VENTA),
         ocrFailed: true,
         ocrProvider: ocrResult.provider,
         ...(ocrResult.error ? { ocrError: ocrResult.error } : {}),
+        ...(ocrResult.meta ? { ocrMeta: ocrResult.meta } : {}),
+      });
+    }
+
+    // soloLeer=1: devuelve lo leído y nada más. Lo usa quien precarga un formulario sin emitir póliza (p. ej. la ficha del
+    // reasegurador en Reaseguro): el archivo se borra y no se guarda en pendiente/ ni se mezcla con los expedientes de pólizas.
+    // Va después de los rechazos por tipo, plan y fallo de lectura: ninguno de ellos devuelve un éxito con datos vacíos.
+    if (soloLeer) {
+      await discardUpload(normalized.filePath, req.file.path);
+      return res.status(200).json({
+        success: true,
+        message: 'Documento leído (no se guardó).',
+        docType,
+        soloLeer: true,
+        ocr: ocrResult.fields,
+        ocrProvider: ocrResult.provider,
         ...(ocrResult.meta ? { ocrMeta: ocrResult.meta } : {}),
       });
     }
