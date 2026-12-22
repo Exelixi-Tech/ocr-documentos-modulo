@@ -24,6 +24,11 @@ const DOC_FILE_NAMES = {
   renave: 'renave',
   navegabilidad: 'navegabilidad',
   compra_venta: 'compra_venta',
+  acta_constitutiva: 'acta_constitutiva',
+  cedula_rep_legal: 'cedula_rep_legal',
+  recibo_servicio: 'recibo_servicio',
+  referencia_bancaria: 'referencia_bancaria',
+  declaracion_islr: 'declaracion_islr',
 };
 
 /**
