@@ -15,13 +15,15 @@ function isLoopback(req) {
 function allowInternal(req) {
   const key = process.env.EXPEDIENTE_INTERNAL_KEY || '';
   if (key && req.headers['x-expediente-key'] === key) return true;
+  if (['true', '1'].includes(String(process.env.EXPEDIENTE_COMMIT_EXIGE_CLAVE || '').trim().toLowerCase())) return false;
   return isLoopback(req);
 }
 
-function resolveEmpresaNombre(req, body) {
+function resolveEmpresaNombre(req, body = {}) {
+  const empresaId = String(body?.empresaId ?? req.headers?.['x-empresa-id'] ?? '').trim();
   return expedienteFs.sanitizeFolderName(
-    body.empresaNombre || process.env.EXPEDIENTE_EMPRESA_FALLBACK,
-    'empresa-sin-nombre',
+    body?.empresaNombre || req.headers?.['x-empresa-nombre'] || process.env.EXPEDIENTE_EMPRESA_FALLBACK,
+    empresaId ? `empresa-${empresaId}` : 'empresa-sin-nombre',
   );
 }
 
@@ -69,3 +71,5 @@ router.post('/', (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.allowInternal = allowInternal;
+module.exports.resolveEmpresaNombre = resolveEmpresaNombre;

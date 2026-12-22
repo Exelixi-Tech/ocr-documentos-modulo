@@ -22,6 +22,11 @@ const DOC_FILE_NAMES = {
   embarcacion: 'embarcacion',
   renave: 'renave',
   navegabilidad: 'navegabilidad',
+  acta_constitutiva: 'acta_constitutiva',
+  cedula_rep_legal: 'cedula_rep_legal',
+  recibo_servicio: 'recibo_servicio',
+  referencia_bancaria: 'referencia_bancaria',
+  declaracion_islr: 'declaracion_islr',
 };
 
 /**
