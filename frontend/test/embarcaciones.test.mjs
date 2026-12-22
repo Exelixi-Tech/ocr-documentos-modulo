@@ -139,4 +139,16 @@ test('documentos de embarcaciones desde metadatos, URL y SSO', async t => {
     }),
     false,
   );
+
+  // Contador Paso 1 para PJ: los 5 obligatorios (incluyendo acta_constitutiva) completan 5 de 5
+  const pjDocs = {
+    cedula: { status: 'done', ocr: { tipoDoc: 'J', rif: 'J-40123456-7', razonSocial: 'EMPRESA CA' } },
+    acta_constitutiva: { status: 'done', ocr: {}, file: { url: '/files/acta.pdf' } },
+    cedula_rep_legal: { status: 'done', ocr: { tipoDoc: 'V', identificacion: '18456329', nombre: 'Maria', apellido: 'Fernandez' } },
+    embarcacion: { status: 'done', ocr: { matricula: 'ARSK-CA-0145' } },
+    renave: { status: 'done', ocr: { nombreEmbarcacion: 'ANGEL FALLS' } },
+  };
+  const { required: pjRequired } = getEmbarcacionesStep1Docs(pjDocs.cedula);
+  assert.equal(pjRequired.length, 5);
+  assert.equal(pjRequired.filter((d) => isDocOcrDataValid(d, pjDocs[d])).length, 5);
 });

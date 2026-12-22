@@ -62,10 +62,10 @@ function allowInternal(req) {
 }
 
 /** Mismo criterio que la subida (routes/ocr.js): nombre → fallback → empresa-<id>. */
-function resolveEmpresaNombre(req, body) {
-  const empresaId = String(body.empresaId ?? '').trim();
+function resolveEmpresaNombre(req, body = {}) {
+  const empresaId = String(body?.empresaId ?? req.headers?.['x-empresa-id'] ?? '').trim();
   return expedienteFs.sanitizeFolderName(
-    body.empresaNombre || process.env.EXPEDIENTE_EMPRESA_FALLBACK,
+    body?.empresaNombre || req.headers?.['x-empresa-nombre'] || process.env.EXPEDIENTE_EMPRESA_FALLBACK,
     empresaId ? `empresa-${empresaId}` : 'empresa-sin-nombre',
   );
 }
@@ -127,3 +127,5 @@ router.post('/', (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.allowInternal = allowInternal;
+module.exports.resolveEmpresaNombre = resolveEmpresaNombre;

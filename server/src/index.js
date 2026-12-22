@@ -118,6 +118,7 @@ app.use('/api/catalog', catalogRoutes);
 // Commit expediente: emision-api en localhost (token de otro submódulo)
 const expedienteInternal = require('./routes/expedienteInternal');
 app.use('/api/documents/commit-expediente', expedienteInternal);
+app.use('/api/documents/upload-internal', require('./routes/uploadInternal'));
 
 // Monitor de expedientes: carga interna Nexus → OCR (x-expediente-key; sin EXPEDIENTE_INTERNAL_KEY → 503)
 app.use('/api/internal/expedientes', require('./routes/expedienteDocumento'));

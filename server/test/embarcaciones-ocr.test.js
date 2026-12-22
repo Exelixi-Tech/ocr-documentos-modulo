@@ -339,3 +339,75 @@ test('upload guarda documentos de soporte y cedula_rep_legal respeta cedulaTitul
   assert.ok(repBody.file.url.includes('/401234567/'));
   assert.equal(repBody.file.url.includes('/18456329/'), false);
 });
+
+test('POST /api/documents/upload-internal exige clave, valida docType soporte y guarda con sha256', async t => {
+  const fs = require('node:fs/promises');
+  const crypto = require('node:crypto');
+  const express = require('express');
+  const expedienteFs = require('../src/lib/expedienteFs');
+  const previous = {
+    EXPEDIENTE_COMMIT_EXIGE_CLAVE: process.env.EXPEDIENTE_COMMIT_EXIGE_CLAVE,
+    EXPEDIENTE_INTERNAL_KEY: process.env.EXPEDIENTE_INTERNAL_KEY,
+  };
+  process.env.EXPEDIENTE_COMMIT_EXIGE_CLAVE = 'true';
+  process.env.EXPEDIENTE_INTERNAL_KEY = 'clave-secreta-soporte';
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  const app = express();
+  app.use('/api/documents/upload-internal', require('../src/routes/uploadInternal'));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const endpoint = 'http://127.0.0.1:' + server.address().port + '/api/documents/upload-internal';
+  const bytes = Buffer.from('%PDF-1.4' + ' '.repeat(2048) + '%%EOF');
+  const expectedHash = crypto.createHash('sha256').update(bytes).digest('hex');
+
+  // 1. Rechaza sin x-expediente-key cuando EXPEDIENTE_COMMIT_EXIGE_CLAVE=true (403)
+  const unauthForm = new FormData();
+  unauthForm.append('file', new Blob([bytes], { type: 'application/pdf' }), 'recibo.pdf');
+  unauthForm.append('docType', 'recibo_servicio');
+  const unauthRes = await fetch(endpoint, { method: 'POST', body: unauthForm });
+  assert.equal(unauthRes.status, 403);
+  const unauthBody = await unauthRes.json();
+  assert.equal(unauthBody.code, 'EXPEDIENTE_FORBIDDEN');
+
+  // 2. Rechaza docType no soporte como cedula (400)
+  const badTypeForm = new FormData();
+  badTypeForm.append('file', new Blob([bytes], { type: 'application/pdf' }), 'cedula.pdf');
+  badTypeForm.append('docType', 'cedula');
+  const badTypeRes = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'x-expediente-key': 'clave-secreta-soporte' },
+    body: badTypeForm,
+  });
+  assert.equal(badTypeRes.status, 400);
+
+  // 3. Acepta recibo_servicio con archivo válido y devuelve 200 con file.url y hash
+  const validForm = new FormData();
+  validForm.append('file', new Blob([bytes], { type: 'application/pdf' }), 'recibo.pdf');
+  validForm.append('docType', 'recibo_servicio');
+  validForm.append('cedulaTitular', 'J-40123456-7');
+  validForm.append('empresaNombre', 'La Mundial Test');
+  const validRes = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'x-expediente-key': 'clave-secreta-soporte' },
+    body: validForm,
+  });
+  assert.equal(validRes.status, 200);
+  const validBody = await validRes.json();
+  assert.equal(validBody.success, true);
+  assert.equal(validBody.docType, 'recibo_servicio');
+  assert.equal(validBody.hash, expectedHash);
+  assert.ok(validBody.file.url.includes('/401234567/'));
+  assert.ok(validBody.file.url.includes('recibo_servicio'));
+  const savedPath = expedienteFs.resolveLocalPathFromUrl(validBody.file.url);
+  assert.ok(savedPath);
+  assert.deepEqual(await fs.readFile(savedPath), bytes);
+});
