@@ -19,7 +19,10 @@ module.exports = {
       instances: 1,
       exec_mode: 'fork',
       watch: false,
-      max_memory_restart: '256M',
+      // 512M: en reposo ocr-api usa ~212 MB y con trabajo real llega a 270-282 MB. Con 256M, PM2 lo reiniciaba
+      // ~5 veces al día (229 reinicios) y cortaba las subidas en curso ("socket hang up" en /api/documents/upload).
+      // Sigue siendo tope contra una fuga real de memoria.
+      max_memory_restart: '512M',
       env_production: {
         NODE_ENV: 'production',
         PORT: 4001,
