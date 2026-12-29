@@ -3,6 +3,8 @@ import { Loader2, Phone } from 'lucide-react';
 import { useWizardStore } from '../../store/wizardStore';
 import { persistProductFromHints } from '../../lib/product';
 import { publicAsset } from '../../lib/app-base';
+import { useEmpresa } from '../../empresa/EmpresaProvider';
+import { IsotipoEmpresa } from '../../empresa/MarcaEmpresa';
 import { toast } from '../../store/toastStore';
 import { validateAutopago, validateCard } from './api';
 import { TARJETA_YA_ACTIVADA_CODE } from './tarjeta-estado';
@@ -31,7 +33,6 @@ const BRAND = {
 const AUTOPAGO_MIN_VERIFY_MS = 1500;
 
 const WOMAN_CUTOUT = publicAsset('tarjeta/mujer-tarjeta.png');
-const LOGO_LA_MUNDIAL = publicAsset('logo-lamundial.png');
 const TARJETICA_FRENTE = publicAsset('tarjeta/tarjetica-frente.png');
 const TARJETICA_REVERSO = publicAsset('tarjeta/tarjetica-reverso.png');
 
@@ -127,6 +128,7 @@ function TarjetaCodigoHint() {
  * Entrada flujo RCV tarjeta farmacia — hero marca + panel de código.
  */
 export function ActivacionTarjetaEntry() {
+  const empresa = useEmpresa();
   const setTarjeta = useWizardStore((s) => s.setTarjeta);
   const setMetadataCanal = useWizardStore((s) => s.setMetadataCanal);
   const setVehicle = useWizardStore((s) => s.setVehicle);
@@ -145,7 +147,7 @@ export function ActivacionTarjetaEntry() {
     if (!productId) {
       throw new Error(
         `El producto de esta tarjeta${tarjeta.nombreProducto ? ` (${tarjeta.nombreProducto})` : ''} `
-        + 'todavía no se puede activar en línea. Comunícate con La Mundial.',
+        + `todavía no se puede activar en línea. Comunícate con ${empresa.nombre}.`,
       );
     }
     persistProductFromHints({ product: productId });
@@ -254,11 +256,9 @@ export function ActivacionTarjetaEntry() {
       >
         <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
           <div className="w-full max-w-[34rem] rounded-[28px] bg-white px-6 py-10 text-center shadow-[0_24px_60px_-28px_rgba(9,17,51,0.35)] sm:px-12 sm:py-14">
-            <img
-              src={LOGO_LA_MUNDIAL}
-              alt="La Mundial de Seguros"
+            <IsotipoEmpresa
+              asset="logo-lamundial.png"
               className="mx-auto h-20 w-auto object-contain sm:h-24"
-              draggable={false}
             />
             {autopagoChecking ? (
               <div role="status" className="mt-10 flex flex-col items-center gap-5">
@@ -314,11 +314,9 @@ export function ActivacionTarjetaEntry() {
         {/* Login opaco — nunca transparente sobre la foto */}
         <div className="w-full max-w-[27rem] rounded-[28px] bg-white p-6 shadow-[0_36px_80px_-28px_rgba(5,9,36,0.7)] sm:p-9">
           <div className="text-center">
-            <img
-              src={LOGO_LA_MUNDIAL}
-              alt="La Mundial de Seguros"
+            <IsotipoEmpresa
+              asset="logo-lamundial.png"
               className="mx-auto h-12 w-auto object-contain sm:h-14"
-              draggable={false}
             />
             <h1 className="mt-6 font-sans text-[1.4rem] font-extrabold leading-tight tracking-tight text-[#0F1A5A] sm:text-[1.6rem]">
               Activación de tarjeta

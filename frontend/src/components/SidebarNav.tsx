@@ -6,9 +6,11 @@ import { useWizardStore } from '../store/wizardStore';
 
 import { getProductConfig } from '../lib/product';
 import { publicAsset } from '../lib/app-base';
+import { useEmpresa } from '../empresa/EmpresaProvider';
 import { tarjetaYaPagada } from '../features/activacion-tarjeta/metadata';
 
 export function SidebarNav() {
+  const empresa = useEmpresa();
   const { step, tomador, vehicle, selectedPlan, paymentMethod, quote, quoteState, metadataCanal } = useWizardStore();
   const sinPasoPago = tarjetaYaPagada(metadataCanal);
   const product = getProductConfig();
@@ -60,12 +62,27 @@ export function SidebarNav() {
     <aside className="sidebar-gradient text-slate-200 hidden lg:flex flex-col lg:w-[300px] lg:min-h-screen lg:fixed lg:left-0 lg:top-0 lg:bottom-0 lg:overflow-y-auto p-6 lg:p-7 z-40 border-r border-white/[0.06]">
       {/* Brand */}
       <div className="flex items-center justify-center mb-8 px-2">
-        <img
-          src={publicAsset('logo-lamundial-sidebar.png')}
-          alt="La Mundial de Seguros"
-          className="w-full max-w-[210px] object-contain"
-          draggable={false}
-        />
+        {empresa.esPrincipal ? (
+          <img
+            src={publicAsset('logo-lamundial-sidebar.png')}
+            alt={empresa.nombreLargo}
+            className="w-full max-w-[210px] object-contain"
+            draggable={false}
+          />
+        ) : empresa.logo ? (
+          <div className="rounded-xl bg-white px-4 py-3 shadow-sm">
+            <img
+              src={empresa.logo}
+              alt={empresa.nombreLargo}
+              className="w-full max-w-[170px] max-h-16 object-contain"
+              draggable={false}
+            />
+          </div>
+        ) : (
+          <p className="font-wordmark text-2xl text-white text-center break-words" role="img" aria-label={empresa.nombreLargo}>
+            {empresa.nombre}
+          </p>
+        )}
       </div>
 
       {/* Pill informativa — sesión segura por HTTPS. No hay heartbeat real, así

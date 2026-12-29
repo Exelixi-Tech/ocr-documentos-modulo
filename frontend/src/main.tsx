@@ -4,7 +4,10 @@ import './index.css'
 import App from './App.tsx'
 import { OcrConfigPanel } from './config/OcrConfigPanel.tsx'
 import './lib/bridge'
-import { NexusGuard } from './nexus/NexusGuard'
+import type { ReactNode } from 'react'
+import { NexusGuard, useNexus } from './nexus/NexusGuard'
+import { EmpresaProvider } from './empresa/EmpresaProvider'
+import { resolveNexusApiUrl } from './nexus/nexus-core'
 import { applyExelixiBranding } from './lib/exelixi-branding'
 import { applyMetadataFromNexusToken, getNexusTokenFromUrl } from './lib/nexus-token-client'
 import { mergeMarketplaceActorMetadata, rememberMarketplaceActorFromToken } from './lib/sso-metadata'
@@ -22,6 +25,20 @@ applyMetadataFromNexusToken('nexus_access_token_ocr', (metadata) => {
   );
 });
 
+/** Pasa la empresa y la marca del nexus_token (verify de Nexus) a toda la app. */
+function ConEmpresa({ children }: { children: ReactNode }) {
+  const { empresa, marca } = useNexus()
+  return (
+    <EmpresaProvider
+      empresa={empresa}
+      marca={marca}
+      nexusApiUrl={resolveNexusApiUrl(import.meta.env.VITE_NEXUS_API_URL)}
+    >
+      {children}
+    </EmpresaProvider>
+  )
+}
+
 // /config (dev) o /ocr/config (prod con prefijo Apache)
 const isConfigRoute = /\/config\/?$/.test(window.location.pathname);
 
@@ -31,7 +48,7 @@ createRoot(document.getElementById('root')!).render(
       ? <OcrConfigPanel />
       : (
         <NexusGuard recheckInterval={30}>
-          <App />
+          <ConEmpresa><App /></ConEmpresa>
         </NexusGuard>
       )
     }

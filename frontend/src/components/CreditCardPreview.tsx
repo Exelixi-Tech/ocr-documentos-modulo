@@ -1,4 +1,5 @@
 import { Wifi } from 'lucide-react';
+import { useEmpresa } from '../empresa/EmpresaProvider';
 
 interface CreditCardPreviewProps {
   number?: string;
@@ -62,6 +63,7 @@ export function CreditCardPreview({
   flipped = false,
   brand,
 }: CreditCardPreviewProps) {
+  const empresa = useEmpresa();
   const detected = brand ?? detectBrand(number);
   const formatted = formatCardNumber(number);
 
@@ -83,7 +85,7 @@ export function CreditCardPreview({
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[0.55rem] uppercase tracking-widest text-white/60 font-bold">
-                La Mundial · RCV
+                {empresa.nombre} · RCV
               </p>
               <p className="text-[0.7rem] text-white/80 font-bold mt-1">Plataforma segura</p>
             </div>
