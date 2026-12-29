@@ -1,6 +1,8 @@
 /**
  * Carga interna servidor-a-servidor de documentos de soporte (sin OCR ni nexusAuth).
- * Exige x-expediente-key (EXPEDIENTE_INTERNAL_KEY) y reutiliza uploadPipeline, validateDocument y expedienteFs.
+ * Control de acceso: unicamente la clave compartida x-expediente-key (EXPEDIENTE_INTERNAL_KEY, comparada con
+ * timingSafeEqual; sin la variable responde 503). No se valida el origen: la clave debe ser identica en OCR y
+ * Emision/Nexus y mantenerse secreta. Reutiliza uploadPipeline, validateDocument y expedienteFs.
  */
 const crypto = require('crypto');
 const express = require('express');
@@ -33,7 +35,7 @@ function requireInternalKey(req, res, next) {
     return res.status(403).json({
       success: false,
       code: 'EXPEDIENTE_FORBIDDEN',
-      message: 'Carga interna solo permitida desde emision-api.',
+      message: 'Carga interna rechazada: x-expediente-key ausente o invalida.',
     });
   }
   return next();
