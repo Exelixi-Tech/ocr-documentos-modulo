@@ -18,10 +18,11 @@ function allowInternal(req) {
   return isLoopback(req);
 }
 
-function resolveEmpresaNombre(req, body) {
+function resolveEmpresaNombre(req, body = {}) {
+  const empresaId = String(body?.empresaId ?? req.headers?.['x-empresa-id'] ?? '').trim();
   return expedienteFs.sanitizeFolderName(
-    body.empresaNombre || process.env.EXPEDIENTE_EMPRESA_FALLBACK,
-    'empresa-sin-nombre',
+    body?.empresaNombre || req.headers?.['x-empresa-nombre'] || process.env.EXPEDIENTE_EMPRESA_FALLBACK,
+    empresaId ? `empresa-${empresaId}` : 'empresa-sin-nombre',
   );
 }
 
@@ -69,3 +70,4 @@ router.post('/', (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.resolveEmpresaNombre = resolveEmpresaNombre;

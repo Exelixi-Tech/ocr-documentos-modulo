@@ -728,6 +728,11 @@ const CRITICAL_FIELDS = {
  * Devuelve { ok, missing[] } para diagnóstico.
  */
 function validateCriticalFields(docType, fields) {
+  if (Object.hasOwn(nauticalLabels, docType)) {
+    return hasMinimumNauticalFields(docType, fields)
+      ? { ok: true, missing: [] }
+      : { ok: false, missing: ['matricula'] };
+  }
   // Solo cédula o RIF (patrimoniales): empresa válida con RIF + razón social, sin apellido.
   if (docType === 'cedula_rif') {
     const hasId = Boolean(
@@ -793,7 +798,24 @@ const DOC_TYPE_PROP = {
 /**
  * Esquemas de respuesta por tipo de documento.
  */
+const { fieldNames: nauticalFields, labels: nauticalLabels, hasMinimumNauticalFields } = require('./nauticalDocuments');
+const nauticalSchema = {
+  type: Type.OBJECT,
+  required: ['documentoTipo'],
+  properties: {
+    documentoTipo: {
+      type: Type.STRING,
+      enum: [...DOC_TYPE_PROP.enum, ...Object.keys(nauticalLabels)],
+      description: 'Clasifica por el encabezado real. Licencia/Patente de Navegación: embarcacion; rematriculación, registro naval o título náutico: renave; certificado de navegabilidad: navegabilidad. Usa licencia y certificado para documentos vehiculares.',
+    },
+    ...Object.fromEntries(nauticalFields.map(name => [name, { type: Type.STRING, nullable: true }])),
+  },
+};
+
 const SCHEMAS = {
+  embarcacion: nauticalSchema,
+  renave: nauticalSchema,
+  navegabilidad: nauticalSchema,
   cedula: {
     type: Type.OBJECT,
     properties: {
@@ -1221,7 +1243,24 @@ const VALIDATION_PREAMBLE =
   'Si NO coincide, devuelve solamente documentoTipo y deja el resto en null. ' +
   'NUNCA inventes datos para forzar el tipo solicitado. ';
 
+const nauticalPrompt =
+  'PASO 1 (OBLIGATORIO): Clasifica honestamente el encabezado real en documentoTipo: ' +
+  '"embarcacion" (Licencia/Patente de Navegación), "renave" (registro naval o propiedad náutica), ' +
+  '"navegabilidad" (Certificado de Navegabilidad), "cedula", "rif", "pasaporte", "licencia", ' +
+  '"certificado", "factura" o "desconocido", aunque difiera del documento solicitado. ' +
+  'PASO 2: Extrae datos SOLO SI corresponde al documento náutico solicitado y es legible. ' +
+  'Si no coincide o no es legible, deja todos los demás campos en null. ' +
+  'NUNCA inventes datos para forzar el tipo solicitado. ' +
+  'Lee nombre actual y matrícula del buque, tipo y servicio (uso), constructor o marca del casco, modelo, año de construcción, ' +
+  'materialCasco (Material de construcción del casco: Fibra de Vidrio, Aluminio, Acero, Madera, etc., o null si no figura), ' +
+  'serial del casco u OMI, y resume cantidad, marca, modelo, potencia y seriales de motores. ' +
+  'Devuelve arqueoBruto y arqueoNeto como número decimal usando punto y sin separador de miles (ej. 12.5 o 37709); lee también puerto de registro, bandera y zona de navegación. ' +
+  'Convierte las fechas a YYYY-MM-DD: fecha de registro o adquisición en fechaAdquisicion y válido hasta en fechaVencimiento. ' +
+  'Lee propietario o armador, su tipo y número de identificación y domicilio. Devuelve null para campos ausentes.';
+
 const PROMPTS = {
+  ...Object.fromEntries(Object.entries(nauticalLabels).map(([type, label]) =>
+    [type, 'Documento solicitado: ' + label + '. ' + nauticalPrompt])),
   cedula:
     VALIDATION_PREAMBLE +
     'Tipo solicitado: DOCUMENTO DE IDENTIDAD PERSONAL (Venezuela o Colombia — flujo RCV extranjero — o PASAPORTE). ' +
@@ -1509,8 +1548,12 @@ async function extract(filePath, mimetype, docType, opts = {}) {
       const rifEnSlotCedula = schemaKey === 'cedula_rif' && detectedDocType === 'rif';
       // Pasaporte en el slot de cédula (personas y RCV): válido, no es mismatch.
       const pasaporteEnSlotCedula = docType === 'cedula' && detectedDocType === 'pasaporte';
+      // Licencia/Patente de Navegación y RENAVE son intercambiables entre sí.
+      const nauticoEquivalente =
+        (docType === 'embarcacion' && detectedDocType === 'renave') ||
+        (docType === 'renave' && detectedDocType === 'embarcacion');
       const isMismatch =
-        detectedDocType && detectedDocType !== docType && !rifEnSlotCedula && !pasaporteEnSlotCedula;
+        detectedDocType && detectedDocType !== docType && !rifEnSlotCedula && !pasaporteEnSlotCedula && !nauticoEquivalente;
 
       // Si los campos críticos están bien (o el doc no coincide), devolvemos.
       if (validation.ok || isMismatch) {

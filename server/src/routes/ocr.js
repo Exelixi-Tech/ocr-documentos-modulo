@@ -149,7 +149,7 @@ async function unirPaginasEnPdf(files) {
  *                 description: Imagen (JPG, PNG, WEBP, HEIC) o PDF. Máx 25 MB.
  *               docType:
  *                 type: string
- *                 enum: [cedula, licencia, certificado, rif, compra_venta]
+ *                 enum: [cedula, licencia, certificado, rif, pasaporte, factura, compra_venta, embarcacion, renave, navegabilidad]
  *                 description: Tipo de documento que se está subiendo
  *     responses:
  *       200:

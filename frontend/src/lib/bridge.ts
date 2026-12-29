@@ -336,7 +336,7 @@ function makeBridge(): BridgeAPI {
       ocrDone: state.ocrDone,
       documents: state.documents,
       selectedPlan: state.selectedPlan,
-      requiredDocTypes: getDefaultRequiredDocs(getProductConfig().id),
+      requiredDocTypes: getDefaultRequiredDocs(getProductConfig().id, state.metadataCanal),
     };
     if (!canNavigateToStep(currentStep, targetStep, navSnapshot)) {
       console.warn('[bridge] navigateToStep blocked', currentStep, '->', targetStep);
