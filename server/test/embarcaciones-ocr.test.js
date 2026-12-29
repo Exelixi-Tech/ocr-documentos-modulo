@@ -65,6 +65,7 @@ test('vigencia de navegabilidad y reglas de los documentos existentes', () => {
     'rif',
     'pasaporte',
     'factura',
+    'compra_venta',
     'cedula_rep_legal',
     'embarcacion',
     'renave',
