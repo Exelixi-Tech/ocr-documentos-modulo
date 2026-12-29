@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { ShieldCheck, Sparkles } from 'lucide-react';
-import { publicAsset } from '../lib/app-base';
+import { IsotipoEmpresa, NombreEmpresa } from '../empresa/MarcaEmpresa';
+import { useEmpresa } from '../empresa/EmpresaProvider';
 
 const VISIBLE_MS = 2600;
 const FADE_MS = 700;
@@ -27,6 +28,7 @@ function isChainedFlow(): boolean {
 }
 
 export function WelcomeSplash() {
+  const empresa = useEmpresa();
   const [show, setShow] = useState(() => !isChainedFlow());
   const [leaving, setLeaving] = useState(false);
 
@@ -65,7 +67,7 @@ export function WelcomeSplash() {
   return (
     <div
       role="dialog"
-      aria-label="Bienvenida La Mundial de Seguros"
+      aria-label={`Bienvenida ${empresa.nombreLargo}`}
       className="fixed inset-0 z-[10000] grid place-items-center overflow-hidden"
       style={{
         animation: leaving ? `splashFadeOut ${FADE_MS}ms ease-out forwards` : undefined,
@@ -201,10 +203,7 @@ export function WelcomeSplash() {
           />
 
           {/* Isotipo */}
-          <img
-            src={publicAsset('logo-isotipo-transparente.png')}
-            alt="La Mundial de Seguros"
-            draggable={false}
+          <IsotipoEmpresa
             className="relative w-[104px] sm:w-[128px] h-auto select-none"
             style={{
               animation: 'splashLogoIn 1s cubic-bezier(0.34, 1.56, 0.64, 1) 0.05s both',
@@ -234,8 +233,7 @@ export function WelcomeSplash() {
             className="font-wordmark text-3xl sm:text-[2.6rem] leading-tight text-white"
             style={{ animation: 'splashTextIn 0.6s ease-out 0.78s both' }}
           >
-            La Mundial{' '}
-            <span style={{ color: BRAND.redLight, fontStyle: 'italic' }}>de Seguros</span>
+            <NombreEmpresa acento={<span style={{ color: BRAND.redLight, fontStyle: 'italic' }}>de Seguros</span>} />
           </h1>
 
           <p

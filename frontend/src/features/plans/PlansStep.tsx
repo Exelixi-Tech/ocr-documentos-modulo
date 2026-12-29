@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useWizardStore } from '../../store/wizardStore';
+import { useEmpresa } from '../../empresa/EmpresaProvider';
 import { PLAN_CATALOG, CATEGORY_LABELS } from '../../lib/planCatalog';
 import {
   Check, Star, Briefcase, Truck, User as UserIcon, Crown,
@@ -283,6 +284,7 @@ function PlanDetailCard({
   quoteError: boolean;
   quote: import('../../types').PolicyQuote | null;
 }) {
+  const empresa = useEmpresa();
   return (
     <article className="relative rounded-2xl border-2 border-indigo-500/40 bg-gradient-to-br from-indigo-50/90 via-violet-50/40 to-white p-4 sm:p-6 shadow-[0_24px_48px_-12px_rgba(15,26,90,0.22)] animate-spring-in overflow-hidden">
       <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-fuchsia-500/12 blur-3xl pointer-events-none" />
@@ -303,7 +305,7 @@ function PlanDetailCard({
               {hasRealQuote && !vehicleFallback && (
                 <span className="inline-flex items-center gap-1 text-[0.6rem] font-black text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-100 uppercase tracking-wider">
                   <BadgeCheck size={11} strokeWidth={2.4} />
-                  Tarifa La Mundial
+                  Tarifa {empresa.nombre}
                 </span>
               )}
               {hasRealQuote && vehicleFallback && (
@@ -430,6 +432,7 @@ function PrimaCard({
   hasReal: boolean;
   billing: 'monthly' | 'annual';
 }) {
+  const empresa = useEmpresa();
   const isMonthly = billing === 'monthly';
 
   // ── Loading state ──────────────────────────────────────────────────────────
@@ -461,7 +464,7 @@ function PrimaCard({
           <span className="text-[0.62rem] font-black text-white/70 uppercase tracking-widest">Prima oficial</span>
         </div>
         <p className="text-white/50 text-xs leading-relaxed">
-          Completa los datos del vehículo para obtener la tarifa real de La Mundial.
+          Completa los datos del vehículo para obtener la tarifa real de {empresa.nombre}.
         </p>
       </div>
     );
@@ -487,7 +490,7 @@ function PrimaCard({
             <span className="w-6 h-6 rounded-lg bg-white/15 grid place-items-center ring-1 ring-white/20">
               <ShieldCheck size={12} className="text-white" strokeWidth={2.5} />
             </span>
-            Prima La Mundial
+            Prima {empresa.nombre}
           </span>
           <span className="text-[0.55rem] font-black text-emerald-200 bg-emerald-500/20 px-2 py-0.5 rounded-md ring-1 ring-emerald-300/30 tracking-wider">
             OFICIAL
