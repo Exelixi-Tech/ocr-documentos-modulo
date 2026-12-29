@@ -1254,7 +1254,7 @@ const nauticalPrompt =
   'Lee nombre actual y matrícula del buque, tipo y servicio (uso), constructor o marca del casco, modelo, año de construcción, ' +
   'materialCasco (Material de construcción del casco: Fibra de Vidrio, Aluminio, Acero, Madera, etc., o null si no figura), ' +
   'serial del casco u OMI, y resume cantidad, marca, modelo, potencia y seriales de motores. ' +
-  'Transcribe arqueos conservando separadores impresos, puerto de registro, bandera y zona de navegación. ' +
+  'Devuelve arqueoBruto y arqueoNeto como número decimal usando punto y sin separador de miles (ej. 12.5 o 37709); lee también puerto de registro, bandera y zona de navegación. ' +
   'Convierte las fechas a YYYY-MM-DD: fecha de registro o adquisición en fechaAdquisicion y válido hasta en fechaVencimiento. ' +
   'Lee propietario o armador, su tipo y número de identificación y domicilio. Devuelve null para campos ausentes.';
 
@@ -1548,8 +1548,12 @@ async function extract(filePath, mimetype, docType, opts = {}) {
       const rifEnSlotCedula = schemaKey === 'cedula_rif' && detectedDocType === 'rif';
       // Pasaporte en el slot de cédula (personas y RCV): válido, no es mismatch.
       const pasaporteEnSlotCedula = docType === 'cedula' && detectedDocType === 'pasaporte';
+      // Licencia/Patente de Navegación y RENAVE son intercambiables entre sí.
+      const nauticoEquivalente =
+        (docType === 'embarcacion' && detectedDocType === 'renave') ||
+        (docType === 'renave' && detectedDocType === 'embarcacion');
       const isMismatch =
-        detectedDocType && detectedDocType !== docType && !rifEnSlotCedula && !pasaporteEnSlotCedula;
+        detectedDocType && detectedDocType !== docType && !rifEnSlotCedula && !pasaporteEnSlotCedula && !nauticoEquivalente;
 
       // Si los campos críticos están bien (o el doc no coincide), devolvemos.
       if (validation.ok || isMismatch) {

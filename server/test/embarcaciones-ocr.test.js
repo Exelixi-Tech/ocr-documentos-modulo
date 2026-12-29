@@ -13,7 +13,14 @@ for (const slot of ['embarcacion', 'renave', 'navegabilidad']) {
     assert.ok(docTypeMatchesSlot(slot, 'desconocido', { matricula: 'ARSK-CA-0145' }));
     assert.ok(docTypeMatchesSlot(slot, 'desconocido', { nombreEmbarcacion: 'ANGEL FALLS' }));
     assert.equal(docTypeMatchesSlot(slot, 'desconocido', { matricula: 'N/A' }), false);
-    for (const other of VALID_DOC_TYPES.filter(type => type !== slot)) {
+    const interchangeable = { embarcacion: 'renave', renave: 'embarcacion' };
+    if (interchangeable[slot]) {
+      const peer = interchangeable[slot];
+      assert.equal(docTypeMatchesSlot(slot, peer, {}), false);
+      assert.ok(docTypeMatchesSlot(slot, peer, { matricula: 'ARSK-CA-0145' }));
+      assert.ok(docTypeMatchesSlot(slot, peer, { nombreEmbarcacion: 'ANGEL FALLS' }));
+    }
+    for (const other of VALID_DOC_TYPES.filter(type => type !== slot && type !== interchangeable[slot])) {
       assert.equal(docTypeMatchesSlot(slot, other, { matricula: 'ARSK-CA-0145' }), false);
     }
     assert.equal(docTypeMatchesSlot('cedula', slot, {}, true), false);
@@ -46,17 +53,38 @@ for (const slot of ['embarcacion', 'renave', 'navegabilidad']) {
 }
 
 test('vigencia de navegabilidad y reglas de los documentos existentes', () => {
-  assert.ok(docTypeMatchesSlot('navegabilidad', 'desconocido', { fechaVencimiento: '2028-01-01' }));
-  for (const fields of [
-    { fechaVencimiento: '5/3/2026' }, { areaNavegacion: 'COSTERA' }, { tipoEmbarcacion: 'YATE' },
-    { arqueoBruto: '2,50 TRB' }, { arqueoNeto: '0,62' }, { puertoBase: 'LA GUAIRA' },
+  // Rechaza lecturas débiles con un solo campo suelto (incluso solo fechaVencimiento)
+  for (const weak of [
+    { fechaVencimiento: '2028-01-01' },
+    { fechaVencimiento: '5/3/2026' },
+    { areaNavegacion: 'COSTERA' },
+    { tipoEmbarcacion: 'YATE' },
+    { arqueoBruto: '2,50 TRB' },
+    { arqueoNeto: '0,62' },
+    { puertoBase: 'LA GUAIRA' },
+    { fechaVencimiento: '31/02/2025', areaNavegacion: 'COSTERA' },
   ]) {
-    assert.ok(docTypeMatchesSlot('navegabilidad', 'navegabilidad', fields));
-    assert.deepEqual(validateCriticalFields('navegabilidad', fields), { ok: true, missing: [] });
-    assert.equal(hasMinimumNauticalFields('embarcacion', fields), false);
-    assert.equal(hasMinimumNauticalFields('renave', fields), false);
+    assert.equal(hasMinimumNauticalFields('navegabilidad', weak), false);
+    assert.equal(docTypeMatchesSlot('navegabilidad', 'navegabilidad', weak), false);
+    assert.equal(docTypeMatchesSlot('navegabilidad', 'desconocido', weak), false);
+    assert.deepEqual(validateCriticalFields('navegabilidad', weak), { ok: false, missing: ['matricula'] });
+    assert.equal(hasMinimumNauticalFields('embarcacion', weak), false);
+    assert.equal(hasMinimumNauticalFields('renave', weak), false);
   }
-  assert.equal(hasMinimumNauticalFields('navegabilidad', { fechaVencimiento: '31/02/2025' }), false);
+  // Acepta fechaVencimiento combinada con al menos otro campo náutico
+  for (const strong of [
+    { fechaVencimiento: '2028-01-01', areaNavegacion: 'COSTERA' },
+    { fechaVencimiento: '5/3/2026', tipoEmbarcacion: 'YATE' },
+    { fechaVencimiento: '31/12/27', arqueoBruto: '2,50 TRB' },
+    { fechaVencimiento: '15 Ene 2028', arqueoNeto: '0,625' },
+    { fechaVencimiento: '31 de diciembre de 2027', puertoBase: 'LA GUAIRA' },
+  ]) {
+    assert.ok(docTypeMatchesSlot('navegabilidad', 'navegabilidad', strong));
+    assert.ok(docTypeMatchesSlot('navegabilidad', 'desconocido', strong));
+    assert.deepEqual(validateCriticalFields('navegabilidad', strong), { ok: true, missing: [] });
+    assert.equal(hasMinimumNauticalFields('embarcacion', strong), false);
+    assert.equal(hasMinimumNauticalFields('renave', strong), false);
+  }
   assert.equal(hasMinimumNauticalFields('cedula', { matricula: 'ARSK-CA-0145' }), false);
   assert.deepEqual(VALID_DOC_TYPES, [
     'cedula',
@@ -104,9 +132,14 @@ test('normaliza arqueos, fechas e identificación y descarta marcadores vacíos'
 
 test('normaliza arqueos con unidades, separadores de miles y decimales', () => {
   for (const [raw, expected] of [
-    ['2,50 TRB', '2.5'], ['37.709 UAB', '37709'], ['1,234.56', '1234.56'],
-    ['1,234.56 GT', '1234.56'], ['1.234,50 TRB', '1234.5'], ['37,709 UAB', '37709'],
-    ['37.709', '37709'], ['2.50', '2.5'], ['2.00', '2'], ['0', '0'], [12, '12'],
+    ['0,125', '0.125'], ['0.625', '0.625'], ['0,625 TRB', '0.625'],
+    ['1,234', '1.234'], ['1.234', '1.234'], ['12,50', '12.5'], ['12.50', '12.5'],
+    ['12,5 UAB', '12.5'], ['2,50 TRB', '2.5'],
+    ['37.709,50', '37709.5'], ['37,709.50', '37709.5'],
+    ['1.234,56', '1234.56'], ['1,234.56', '1234.56'],
+    ['1,234.56 GT', '1234.56'], ['1.234,50 TRB', '1234.5'],
+    ['1.234.567', '1234567'], ['1,234,567', '1234567'],
+    ['37709', '37709'], ['2.50', '2.5'], ['2.00', '2'], ['0', '0'], [12, '12'],
     ['1.234.567,89 TRB', '1234567.89'], ['1,234,567.89 GT', '1234567.89'],
     ['no legible', null], ['1,23,4 GT', null], ['-2 TRB', null],
   ]) {
@@ -116,11 +149,17 @@ test('normaliza arqueos con unidades, separadores de miles y decimales', () => {
   }
 });
 
-test('normaliza fechas de uno o dos dígitos y rechaza fechas inexistentes', () => {
+test('normaliza fechas de uno o dos dígitos, MM/DD y texto en español y rechaza fechas inexistentes', () => {
   for (const [raw, expected] of [
     ['2/10/2025', '2025-10-02'], ['5/3/2026', '2026-03-05'], ['02/10/2025', '2025-10-02'],
     ['5-3-2026', '2026-03-05'], ['2026-3-5', '2026-03-05'], ['2026/3/5', '2026-03-05'],
-    ['29/2/2024', '2024-02-29'], ['29/2/2025', null], ['31/02/2025', null],
+    ['29/2/2024', '2024-02-29'],
+    ['31/12/27', '2027-12-31'], ['31-12-27', '2027-12-31'],
+    ['12/31/2027', '2027-12-31'], ['12-31-2027', '2027-12-31'],
+    ['31 de diciembre de 2027', '2027-12-31'], ['15 Ene 2028', '2028-01-15'],
+    ['15 Ene. 2028', '2028-01-15'], ['02 de octubre del 2025', '2025-10-02'],
+    ['29/2/2025', null], ['31/02/2025', null], ['31/02/2027', null],
+    ['99/99/2027', null], ['31 de febrero de 2027', null],
     ['2026/13/5', null], ['0/3/2026', null], ['N/A', null],
   ]) {
     const fields = normalizeNauticalFields({ fechaAdquisicion: raw, fechaVencimiento: raw });
@@ -133,7 +172,7 @@ test('normaliza tipos de identificación del propietario y usa el prefijo como f
   for (const [type, expected] of [
     ['V', 'V'], ['V-', 'V'], ['V.', 'V'], ['Venezolano', 'V'], ['Venezolana', 'V'],
     ['E', 'E'], ['E-', 'E'], ['Extranjero', 'E'], ['Extranjera', 'E'],
-    ['J', 'J'], ['J-', 'J'], ['Juridico', 'J'], ['Jurídico', 'J'], ['Juridica', 'J'], ['Jurídica', 'J'], ['RIF', 'J'],
+    ['J', 'J'], ['J-', 'J'], ['Juridico', 'J'], ['Jurídico', 'J'], ['Juridica', 'J'], ['Jurídica', 'J'],
     ['G', 'G'], ['G-', 'G'], ['Gobierno', 'G'], ['Gubernamental', 'G'], ['C', 'C'], ['C-', 'C'],
     ['P', 'P'], ['P-', 'P'], ['Pasaporte', 'P'], ['Passport', 'P'],
   ]) {
@@ -144,11 +183,21 @@ test('normaliza tipos de identificación del propietario y usa el prefijo como f
     assert.equal(fields.tipoDocPropietario, 'J');
     assert.equal(fields.identificacionPropietario, '507082768');
   }
+  assert.equal(normalizeNauticalFields({ tipoDocPropietario: 'RIF' }).tipoDocPropietario, null);
+  const rifSinPrefijo = normalizeNauticalFields({ tipoDocPropietario: 'RIF', identificacionPropietario: '123456789' });
+  assert.equal(rifSinPrefijo.tipoDocPropietario, null);
+  assert.equal(rifSinPrefijo.identificacionPropietario, '123456789');
+  const rifJuridico = normalizeNauticalFields({ tipoDocPropietario: 'RIF', identificacionPropietario: 'J-12345678-9' });
+  assert.equal(rifJuridico.tipoDocPropietario, 'J');
+  assert.equal(rifJuridico.identificacionPropietario, '123456789');
+  const rifNatural = normalizeNauticalFields({ tipoDocPropietario: 'RIF', identificacionPropietario: 'V-12345678-0' });
+  assert.equal(rifNatural.tipoDocPropietario, 'V');
+  assert.equal(rifNatural.identificacionPropietario, '123456780');
   assert.equal(normalizeNauticalFields({ tipoDocPropietario: 'RIF', identificacionPropietario: 'V.12345678' }).tipoDocPropietario, 'V');
   assert.equal(normalizeNauticalFields({ tipoDocPropietario: 'desconocido' }).tipoDocPropietario, null);
 });
 
-test('conserva los pasaportes alfanuméricos del propietario', () => {
+test('conserva los pasaportes e identificaciones alfanuméricas del propietario', () => {
   for (const raw of ['EM2849387', 'P-EM2849387', 'P EM2849387', 'em 2849387']) {
     const fields = normalizeNauticalFields({ tipoDocPropietario: 'Pasaporte', identificacionPropietario: raw });
     assert.equal(fields.tipoDocPropietario, 'P');
@@ -157,6 +206,16 @@ test('conserva los pasaportes alfanuméricos del propietario', () => {
   const fields = normalizeNauticalFields({ tipoDocPropietario: 'irreconocible', identificacionPropietario: 'P-EM2849387' });
   assert.equal(fields.tipoDocPropietario, 'P');
   assert.equal(fields.identificacionPropietario, 'EM2849387');
+
+  for (const [raw, expected] of [
+    ['EM2849387', 'EM2849387'],
+    ['AB-123456', 'AB123456'],
+    ['em 2849387', 'EM2849387'],
+  ]) {
+    const withoutType = normalizeNauticalFields({ tipoDocPropietario: null, identificacionPropietario: raw });
+    assert.equal(withoutType.tipoDocPropietario, null);
+    assert.equal(withoutType.identificacionPropietario, expected);
+  }
 });
 
 test('la cadena Gemini reintenta lecturas náuticas vacías con el siguiente modelo sin red', async t => {
@@ -338,17 +397,21 @@ test('upload guarda documentos de soporte y cedula_rep_legal respeta cedulaTitul
   assert.equal(repBody.file.url.includes('/18456329/'), false);
 });
 
-test('POST /api/documents/upload-internal exige clave, valida docType soporte y guarda con sha256', async t => {
+test('POST /api/documents/upload-internal exige x-expediente-key sin bypass loopback, valida docType soporte y guarda con sha256', async t => {
   const fs = require('node:fs/promises');
   const crypto = require('node:crypto');
   const express = require('express');
   const expedienteFs = require('../src/lib/expedienteFs');
+  const expedienteInternal = require('../src/routes/expedienteInternal');
+  assert.equal(expedienteInternal.allowInternal, undefined);
+  assert.equal(typeof expedienteInternal.resolveEmpresaNombre, 'function');
+
   const previous = {
     EXPEDIENTE_COMMIT_EXIGE_CLAVE: process.env.EXPEDIENTE_COMMIT_EXIGE_CLAVE,
     EXPEDIENTE_INTERNAL_KEY: process.env.EXPEDIENTE_INTERNAL_KEY,
   };
-  process.env.EXPEDIENTE_COMMIT_EXIGE_CLAVE = 'true';
-  process.env.EXPEDIENTE_INTERNAL_KEY = 'clave-secreta-soporte';
+  delete process.env.EXPEDIENTE_COMMIT_EXIGE_CLAVE;
+  delete process.env.EXPEDIENTE_INTERNAL_KEY;
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
@@ -367,7 +430,18 @@ test('POST /api/documents/upload-internal exige clave, valida docType soporte y 
   const bytes = Buffer.from('%PDF-1.4' + ' '.repeat(2048) + '%%EOF');
   const expectedHash = crypto.createHash('sha256').update(bytes).digest('hex');
 
-  // 1. Rechaza sin x-expediente-key cuando EXPEDIENTE_COMMIT_EXIGE_CLAVE=true (403)
+  // 1. Sin EXPEDIENTE_INTERNAL_KEY responde 503 incluso desde loopback 127.0.0.1
+  const disabledForm = new FormData();
+  disabledForm.append('file', new Blob([bytes], { type: 'application/pdf' }), 'recibo.pdf');
+  disabledForm.append('docType', 'recibo_servicio');
+  const disabledRes = await fetch(endpoint, { method: 'POST', body: disabledForm });
+  assert.equal(disabledRes.status, 503);
+  const disabledBody = await disabledRes.json();
+  assert.equal(disabledBody.code, 'EXPEDIENTE_INTERNAL_UNAVAILABLE');
+
+  process.env.EXPEDIENTE_INTERNAL_KEY = 'clave-secreta-soporte';
+
+  // 2. Sin header x-expediente-key responde 403 incluso desde loopback 127.0.0.1 y sin EXPEDIENTE_COMMIT_EXIGE_CLAVE
   const unauthForm = new FormData();
   unauthForm.append('file', new Blob([bytes], { type: 'application/pdf' }), 'recibo.pdf');
   unauthForm.append('docType', 'recibo_servicio');
@@ -376,7 +450,20 @@ test('POST /api/documents/upload-internal exige clave, valida docType soporte y 
   const unauthBody = await unauthRes.json();
   assert.equal(unauthBody.code, 'EXPEDIENTE_FORBIDDEN');
 
-  // 2. Rechaza docType no soporte como cedula (400)
+  // 3. Con clave incorrecta responde 403 incluso desde loopback 127.0.0.1
+  const wrongKeyForm = new FormData();
+  wrongKeyForm.append('file', new Blob([bytes], { type: 'application/pdf' }), 'recibo.pdf');
+  wrongKeyForm.append('docType', 'recibo_servicio');
+  const wrongKeyRes = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'x-expediente-key': 'clave-equivocada' },
+    body: wrongKeyForm,
+  });
+  assert.equal(wrongKeyRes.status, 403);
+  const wrongKeyBody = await wrongKeyRes.json();
+  assert.equal(wrongKeyBody.code, 'EXPEDIENTE_FORBIDDEN');
+
+  // 4. Rechaza docType no soporte como cedula (400)
   const badTypeForm = new FormData();
   badTypeForm.append('file', new Blob([bytes], { type: 'application/pdf' }), 'cedula.pdf');
   badTypeForm.append('docType', 'cedula');
@@ -387,7 +474,7 @@ test('POST /api/documents/upload-internal exige clave, valida docType soporte y 
   });
   assert.equal(badTypeRes.status, 400);
 
-  // 3. Acepta recibo_servicio con archivo válido y devuelve 200 con file.url y hash
+  // 5. Acepta recibo_servicio con clave válida y devuelve 200 con file.url y hash
   const validForm = new FormData();
   validForm.append('file', new Blob([bytes], { type: 'application/pdf' }), 'recibo.pdf');
   validForm.append('docType', 'recibo_servicio');

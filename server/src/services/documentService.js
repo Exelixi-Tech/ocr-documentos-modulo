@@ -52,7 +52,12 @@ const DOC_TYPE_LABELS = {
  */
 function docTypeMatchesSlot(expected, detected, fields, aceptaRif = false) {
   if (Object.hasOwn(nauticalLabels, expected)) {
-    if (detected && detected !== expected && detected !== 'desconocido') return false;
+    const isInterchangeableNautical =
+      (expected === 'embarcacion' && detected === 'renave') ||
+      (expected === 'renave' && detected === 'embarcacion');
+    if (detected && detected !== expected && detected !== 'desconocido' && !isInterchangeableNautical) {
+      return false;
+    }
     return hasMinimumNauticalFields(expected, fields);
   }
   const isRepLegal = expected === 'cedula_rep_legal';
@@ -348,7 +353,6 @@ module.exports = {
   docTypeMatchesSlot,
   validateDocument,
   simulateOcr,
-  docTypeMatchesSlot,
   runOcr,
   VALID_DOC_TYPES,
   DOC_TYPE_LABELS,

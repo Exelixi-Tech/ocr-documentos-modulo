@@ -1,6 +1,6 @@
 /**
  * Carga interna servidor-a-servidor de documentos de soporte (sin OCR ni nexusAuth).
- * Reutiliza allowInternal, uploadPipeline, validateDocument y expedienteFs.
+ * Exige x-expediente-key (EXPEDIENTE_INTERNAL_KEY) y reutiliza uploadPipeline, validateDocument y expedienteFs.
  */
 const crypto = require('crypto');
 const express = require('express');
@@ -9,10 +9,35 @@ const multer = require('multer');
 const { v4: uuidv4 } = require('uuid');
 const expedienteFs = require('../lib/expedienteFs');
 const { validateDocument, SUPPORT_DOC_LABELS } = require('../services/documentService');
-const { allowInternal, resolveEmpresaNombre } = require('./expedienteInternal');
+const { resolveEmpresaNombre } = require('./expedienteInternal');
 const { uploadPipeline } = require('./ocr');
 
 const router = express.Router();
+
+function sha256(v) {
+  return crypto.createHash('sha256').update(String(v)).digest();
+}
+
+/** x-expediente-key obligatorio; sin EXPEDIENTE_INTERNAL_KEY el endpoint queda apagado (503). */
+function requireInternalKey(req, res, next) {
+  const key = String(process.env.EXPEDIENTE_INTERNAL_KEY || '').trim();
+  if (!key) {
+    return res.status(503).json({
+      success: false,
+      code: 'EXPEDIENTE_INTERNAL_UNAVAILABLE',
+      message: 'Carga interna deshabilitada (falta EXPEDIENTE_INTERNAL_KEY).',
+    });
+  }
+  const got = String(req.headers['x-expediente-key'] || '');
+  if (!got || !crypto.timingSafeEqual(sha256(got), sha256(key))) {
+    return res.status(403).json({
+      success: false,
+      code: 'EXPEDIENTE_FORBIDDEN',
+      message: 'Carga interna solo permitida desde emision-api.',
+    });
+  }
+  return next();
+}
 
 function receiveFile(req, res, next) {
   uploadPipeline.upload.single('file')(req, res, (err) => {
@@ -27,16 +52,7 @@ function receiveFile(req, res, next) {
   });
 }
 
-router.post('/', (req, res, next) => {
-  if (!allowInternal(req)) {
-    return res.status(403).json({
-      success: false,
-      code: 'EXPEDIENTE_FORBIDDEN',
-      message: 'Carga interna solo permitida desde emision-api.',
-    });
-  }
-  return next();
-}, receiveFile, async (req, res) => {
+router.post('/', requireInternalKey, receiveFile, async (req, res) => {
   let normalizedPath = null;
   try {
     if (!req.file) {
