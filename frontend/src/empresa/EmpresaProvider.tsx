@@ -10,7 +10,7 @@ const EmpresaCtx = createContext<Empresa>(EMPRESA_POR_DEFECTO);
 export const useEmpresa = (): Empresa => useContext(EmpresaCtx);
 
 function fijarIcono(href: string) {
-  document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]').forEach((l) => l.remove());
+  document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]').forEach((l) => l.remove());
   const link = document.createElement('link');
   link.rel = 'icon';
   link.href = href;

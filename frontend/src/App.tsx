@@ -10,6 +10,7 @@ import { OcrStep } from './features/ocr/OcrStep';
 import { getProductConfig, persistProductFromHints } from './lib/product';
 import { toast } from './store/toastStore';
 import { IsotipoEmpresa, NombreEmpresa } from './empresa/MarcaEmpresa';
+import { useEmpresa } from './empresa/EmpresaProvider';
 import { ChevronRight, Sparkles, ShieldCheck, CheckCircle2, ScanLine, Lock } from 'lucide-react';
 import { useEffect } from 'react';
 import { applyMetadataFromNexusToken } from './lib/nexus-token-client';
@@ -108,6 +109,7 @@ export default function App() {
     return <OcrConfigPanel />;
   }
 
+  const empresa = useEmpresa();
   const { step, documents, diligencia, tomador, nextStep, goTo, metadataCanal, setMetadataCanal, builderProduct, carnetBinacionalMode, tarjeta } = useWizardStore();
   const product = getProductConfig();
   const { config } = useProductConfig(EMPRESA_ID, product.id, 'ocr');
@@ -419,8 +421,9 @@ export default function App() {
           <div className="glass-light border-b border-white/50">
             <div className="max-w-5xl mx-auto px-10 h-16 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white grid place-items-center ring-1 ring-slate-200/70 shadow-[0_6px_18px_-8px_rgba(15,26,90,0.35)]">
-                  <IsotipoEmpresa className="w-6 h-auto" />
+                <div className={`h-10 rounded-xl bg-white grid place-items-center ring-1 ring-slate-200/70 shadow-[0_6px_18px_-8px_rgba(15,26,90,0.35)] ${empresa.esPrincipal || !empresa.logo ? "w-10" : "min-w-10 px-2"}`}>
+                  {/* Logo de otra empresa: suele ser apaisado, no un isotipo cuadrado; se ajusta a la altura del recuadro. */}
+                  <IsotipoEmpresa className={empresa.esPrincipal || !empresa.logo ? "w-6 h-auto" : "h-6 w-auto max-w-[140px] object-contain"} />
                 </div>
                 <div className="leading-tight">
                   <p className="font-wordmark text-lg text-[#091133]">
